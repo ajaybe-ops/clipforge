@@ -10,7 +10,7 @@ between them. Keep changes inside those boundaries.
 cp .env.example .env
 
 # Infrastructure only (apps on the host)
-docker compose -f infra/docker-compose.yml up -d \
+docker compose --env-file .env -f infra/docker-compose.yml up -d \
   postgres redis minio minio-init ollama ollama-pull
 
 corepack enable
@@ -29,7 +29,8 @@ pnpm worker:api     # FastAPI on :8001
 pnpm worker:celery  # Celery worker
 ```
 
-The full Compose stack is `docker compose -f infra/docker-compose.yml up -d`.
+The full Compose stack is
+`docker compose --env-file .env -f infra/docker-compose.yml up -d`.
 
 ## Before opening a PR
 

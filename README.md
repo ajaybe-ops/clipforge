@@ -5,6 +5,7 @@ that turns podcasts, interviews and YouTube links into 9:16 clips with karaoke
 captions and AI thumbnails — for $0 and without uploading your footage to
 someone else's cloud.
 
+[![CI](https://github.com/ajaybe-ops/clipforge/actions/workflows/ci.yml/badge.svg)](https://github.com/ajaybe-ops/clipforge/actions/workflows/ci.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7C3AED.svg)](#license)
 ![Next.js 14](https://img.shields.io/badge/Next.js-14-black)
 ![FastAPI](https://img.shields.io/badge/FastAPI-worker-009688)
