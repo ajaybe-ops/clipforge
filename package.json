@@ -1,0 +1,48 @@
+{
+  "name": "clipforge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source, self-hosted AI clip factory. Long video in, viral shorts out. $0 forever.",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ajaybe-ops/clipforge.git"
+  },
+  "homepage": "https://github.com/ajaybe-ops/clipforge#readme",
+  "bugs": {
+    "url": "https://github.com/ajaybe-ops/clipforge/issues"
+  },
+  "keywords": [
+    "ai",
+    "video",
+    "clips",
+    "shorts",
+    "whisper",
+    "ffmpeg",
+    "self-hosted",
+    "open-source"
+  ],
+  "packageManager": "pnpm@9.12.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "dev:web": "pnpm --filter @clipforge/web dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml,css}\"",
+    "worker:install": "python -m pip install -e apps/worker[dev]",
+    "worker:api": "python -m uvicorn clipforge_worker.api:app --app-dir apps/worker --port 8001 --reload",
+    "worker:celery": "python -m celery -A clipforge_worker.tasks:celery_app worker --loglevel=INFO --concurrency=2",
+    "worker:doctor": "python -m clipforge_worker.cli doctor",
+    "seed": "python scripts/seed_demo.py"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3",
+    "turbo": "^2.1.3",
+    "typescript": "^5.6.2"
+  }
+}

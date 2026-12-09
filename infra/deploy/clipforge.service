@@ -1,0 +1,22 @@
+# Copy to /etc/systemd/system/clipforge.service and adjust paths.
+# Then: sudo systemctl daemon-reload && sudo systemctl enable --now clipforge
+
+[Unit]
+Description=ClipForge stack
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/clipforge
+ExecStart=/usr/bin/docker compose --env-file .env -f infra/docker-compose.yml up -d
+ExecStop=/usr/bin/docker compose --env-file .env -f infra/docker-compose.yml down
+TimeoutStartSec=0
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
+

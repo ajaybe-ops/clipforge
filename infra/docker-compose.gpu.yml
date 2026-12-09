@@ -1,0 +1,21 @@
+# GPU override — use with:
+#   docker compose --env-file ../.env -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# Requires NVIDIA driver + nvidia-container-toolkit on the host.
+services:
+  ollama:
+    gpus: all
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: 2
+
+  worker:
+    gpus: all
+    environment:
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE_TYPE: float16
+      VIDEO_ENCODER: h264_nvenc
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+
+  comfyui:
+    gpus: all

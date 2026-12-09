@@ -1,0 +1,229 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: clipforge-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-clipforge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clipforge}
+      POSTGRES_DB: ${POSTGRES_DB:-clipforge}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-clipforge} -d ${POSTGRES_DB:-clipforge}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: clipforge-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    container_name: clipforge-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-clipforge}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-clipforge-secret}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: clipforge-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${S3_ACCESS_KEY:-clipforge} ${S3_SECRET_KEY:-clipforge-secret} &&
+      mc mb --ignore-existing local/${S3_BUCKET:-clipforge} &&
+      mc anonymous set download local/${S3_BUCKET:-clipforge}/public &&
+      mc cors set local/${S3_BUCKET:-clipforge} /config/cors.json || true &&
+      echo 'MinIO bucket ready';
+      "
+    volumes:
+      - ./minio/cors.json:/config/cors.json:ro
+    restart: "no"
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: clipforge-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    # NVIDIA GPU (requires nvidia-container-toolkit + docker-compose.gpu.yml):
+    # run: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: clipforge-ollama-pull
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "ollama pull ${OLLAMA_MODEL:-llama3.1:8b} && echo 'LLM ready'"]
+    restart: "no"
+
+  worker:
+    build:
+      context: ../apps/worker
+      dockerfile: Dockerfile
+    container_name: clipforge-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-clipforge}:${POSTGRES_PASSWORD:-clipforge}@postgres:5432/${POSTGRES_DB:-clipforge}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-clipforge}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-clipforge-secret}
+      S3_BUCKET: ${S3_BUCKET:-clipforge}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      DATA_DIR: /data
+      WORKER_API_TOKEN: ${WORKER_API_TOKEN:-change-me-in-production}
+      WHISPER_MODEL: ${WHISPER_MODEL:-large-v3}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-auto}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-auto}
+      LLM_BACKEND: ${LLM_BACKEND:-ollama}
+      LLM_FALLBACK_HEURISTIC: ${LLM_FALLBACK_HEURISTIC:-true}
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
+      REFRAME_MODE: ${REFRAME_MODE:-center}
+      THUMBNAIL_PROVIDER: ${THUMBNAIL_PROVIDER:-pillow}
+      COMFYUI_URL: http://comfyui:8188
+      COMFYUI_WORKFLOW: /app/workflows/flux_schnell_img2img.json
+      DEFAULT_CAPTION_STYLE: ${DEFAULT_CAPTION_STYLE:-hormozi}
+      BRAND_COLOR: ${BRAND_COLOR:-#7C3AED}
+      VIDEO_ENCODER: ${VIDEO_ENCODER:-auto}
+      RENDER_CRF: ${RENDER_CRF:-20}
+      RENDER_PRESET: ${RENDER_PRESET:-medium}
+      HF_TOKEN: ${HF_TOKEN:-}
+      DIARIZATION_BACKEND: ${DIARIZATION_BACKEND:-noop}
+      YTDLP_COOKIES_FILE: ${YTDLP_COOKIES_FILE:-}
+      API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
+    volumes:
+      - worker_data:/data
+      - whisper_cache:/root/.cache/huggingface
+      - ./comfyui:/app/workflows:ro
+    ports:
+      - "8001:8001"
+    command: ["/app/entrypoint.sh"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    container_name: clipforge-web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      worker:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-clipforge}:${POSTGRES_PASSWORD:-clipforge}@postgres:5432/${POSTGRES_DB:-clipforge}
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-clipforge}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-clipforge-secret}
+      S3_BUCKET: ${S3_BUCKET:-clipforge}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_FORCE_PATH_STYLE: "true"
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
+      WORKER_URL: http://worker:8001
+      WORKER_API_TOKEN: ${WORKER_API_TOKEN:-change-me-in-production}
+      DEFAULT_USER_ID: ${DEFAULT_USER_ID:-00000000-0000-0000-0000-000000000001}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      NEXT_PUBLIC_MAX_UPLOAD_MB: ${NEXT_PUBLIC_MAX_UPLOAD_MB:-2048}
+    ports:
+      - "3000:3000"
+
+  # Optional: full ComfyUI + FLUX thumbnail generation.
+  # docker compose --profile thumbnails up -d
+  comfyui:
+    image: ghcr.io/ai-dock/comfyui:latest
+    container_name: clipforge-comfyui
+    profiles: ["thumbnails"]
+    restart: unless-stopped
+    ports:
+      - "8188:8188"
+    environment:
+      - WEB_ENABLE_AUTH=false
+    volumes:
+      - comfyui_data:/workspace
+      - ./comfyui:/workspace/workflows:ro
+    # GPU: add the gpu override file and use --profile thumbnails.
+
+  # Optional: put web + minio behind a single origin (recommended for production).
+  # docker compose --profile proxy up -d
+  nginx:
+    image: nginx:alpine
+    container_name: clipforge-nginx
+    profiles: ["proxy"]
+    restart: unless-stopped
+    depends_on:
+      - web
+      - minio
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  ollama_data:
+  worker_data:
+  whisper_cache:
+  comfyui_data:
