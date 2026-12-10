@@ -28,8 +28,8 @@
   },
   "scripts": {
     "dev": "npm --prefix apps/web run dev",
-    "dev:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1",
-    "db:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-db.ps1",
+    "dev:local": "scripts\\dev-local.cmd",
+    "db:local": "scripts\\db-local.cmd",
     "dev:web": "npm --prefix apps/web run dev",
     "build": "npm --prefix apps/web run build",
     "lint": "npm --prefix apps/web run lint",

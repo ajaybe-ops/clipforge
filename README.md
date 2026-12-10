@@ -221,14 +221,16 @@ You can run the full studio, project dashboard and API on a machine that has onl
 Node and PostgreSQL — no Docker, no Redis, no MinIO, no FFmpeg. Rendering still
 needs the Compose stack; everything else works against a real database.
 
-Requirements: Node 20+, pnpm (`corepack enable`), and PostgreSQL 14+ installed
-locally. The script finds the server binaries under `C:\Program Files\PostgreSQL`
-or `$PG_BIN`.
+Requirements: Node 20+, pnpm (or `corepack pnpm` if `corepack enable` cannot
+write its shims), and PostgreSQL 14+ installed locally. The script finds the
+server binaries under `C:\Program Files\PostgreSQL` or `$PG_BIN`.
 
 ```powershell
 pnpm install
 pnpm dev:local
 ```
+
+On Windows you can also double-click **`dev.cmd`** instead of running the command.
 
 `dev:local` creates a throwaway cluster in `.dev/pgdata` on `127.0.0.1:55432`
 (trust auth, localhost only), applies every migration, seeds two demo projects,
