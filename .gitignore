@@ -28,6 +28,7 @@ venv/
 # Runtime data
 data/
 tmp/
+.dev/
 apps/worker/data/
 apps/web/.next/
 examples/*.mp4

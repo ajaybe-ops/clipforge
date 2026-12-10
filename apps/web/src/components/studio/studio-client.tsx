@@ -200,6 +200,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
 
     setBusy(true);
     setUploadPercent(0);
+    let createdId: string | null = null;
     try {
       setPhase("creating");
       const body =
@@ -229,6 +230,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
       if (!createResponse.ok || !created.project) {
         throw new Error(created.error ?? created.detail ?? "Could not create the project.");
       }
+      createdId = created.project.id;
 
       if (mode === "upload" && file && created.upload) {
         setPhase("uploading");
@@ -255,7 +257,15 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
 
       router.push(`/projects/${created.project.id}`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Something went wrong.");
+      const message = caught instanceof Error ? caught.message : "Something went wrong.";
+      if (createdId) {
+        // The project row already exists, so never pretend the upload failed:
+        // surface it in the list and let the user retry from the project page.
+        router.refresh();
+        setError(`${message} The project was saved as a draft — open it from Recent runs to retry.`);
+      } else {
+        setError(message);
+      }
       setPhase("idle");
     } finally {
       setBusy(false);
@@ -304,11 +314,14 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
             <div>
               <p className="font-medium text-amber-100">Postgres is not reachable yet.</p>
               <p className="mt-1 text-xs leading-5 text-amber-100/70">
-                Start the stack with{" "}
+                Run{" "}
+                <code className="rounded bg-black/30 px-1 py-0.5 font-mono">pnpm dev:local</code>{" "}
+                to start a project-local database, apply the migrations and seed demo data — no
+                Docker required. Already running Compose? Use{" "}
                 <code className="rounded bg-black/30 px-1 py-0.5 font-mono">
                   docker compose --env-file .env -f infra/docker-compose.yml up -d postgres
-                </code>{" "}
-                and apply the migrations. You can still explore this page.
+                </code>
+                . You can still explore this page.
               </p>
               <p className="mt-1 font-mono text-[10px] text-amber-100/40">{dbError}</p>
             </div>
@@ -482,7 +495,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
                   <CapabilityChip
                     ok={capabilitiesLoaded ? Boolean(capabilities) : undefined}
                     label={capabilities ? "worker online" : "worker offline"}
-                    detail={capabilities ? undefined : "Start the FastAPI worker on :8001"}
+                    detail={capabilities ? undefined : "Rendering needs the FastAPI worker: docker compose up -d worker, or pnpm worker:api"}
                     icon={Cpu}
                   />
                   <CapabilityChip
@@ -519,7 +532,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
                 <p className="mt-3 border-t border-white/[0.06] pt-3 text-[11px] leading-5 text-muted-foreground">
                   {capabilities
                     ? `Encoder: ${capabilities.encoder ?? "auto"} · reframe: ${capabilities.reframe ?? "center"}. Missing optional services degrade gracefully.`
-                    : "The web app can still queue work once the worker is up. Open /api/capabilities for raw details."}
+                    : "Rendering is paused until the worker is online. Imports, projects and history keep working."}
                 </p>
               </CardContent>
             </Card>

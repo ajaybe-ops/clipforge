@@ -38,7 +38,8 @@ function DatabaseError({ detail }: { detail: string }) {
           Start the database and apply the migrations, then reload this page:
         </p>
         <pre className="mt-3 overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 font-mono text-[11px] text-amber-100/70">
-          docker compose -f infra/docker-compose.yml up -d postgres
+          {"pnpm dev:local   # local Postgres, migrations, seed\n" +
+            "docker compose --env-file .env -f infra/docker-compose.yml up -d postgres   # full stack"}
         </pre>
         <p className="mt-3 flex items-start gap-1.5 font-mono text-[10px] text-amber-100/40">
           <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" />

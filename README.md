@@ -30,6 +30,7 @@ free software, and the default path runs entirely on your machine.
 - [Screenshots](#screenshots)
 - [Architecture](#architecture)
 - [Quickstart: Docker](#quickstart-docker)
+- [Local UI without Docker](#local-ui-without-docker)
 - [Quickstart: CLI only](#quickstart-cli-only)
 - [Host development](#host-development)
 - [How the pipeline works](#how-the-pipeline-works)
@@ -214,6 +215,45 @@ The app needs `003_views.sql` because the project list reads
 
 ---
 
+## Local UI without Docker
+
+You can run the full studio, project dashboard and API on a machine that has only
+Node and PostgreSQL — no Docker, no Redis, no MinIO, no FFmpeg. Rendering still
+needs the Compose stack; everything else works against a real database.
+
+Requirements: Node 20+, pnpm (`corepack enable`), and PostgreSQL 14+ installed
+locally. The script finds the server binaries under `C:\Program Files\PostgreSQL`
+or `$PG_BIN`.
+
+```powershell
+pnpm install
+pnpm dev:local
+```
+
+`dev:local` creates a throwaway cluster in `.dev/pgdata` on `127.0.0.1:55432`
+(trust auth, localhost only), applies every migration, seeds two demo projects,
+writes `apps/web/.env.local` and starts Next.js on http://localhost:3000.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev:local` | Database + migrations + demo data + web app |
+| `pnpm dev:local -- -NoSeed` | Same, but keep your existing data |
+| `pnpm db:local` | Start/upgrade the database only |
+| `pnpm db:local -- -Action stop` | Stop it |
+| `pnpm db:local -- -Action reset` | Delete `.dev` and rebuild from scratch |
+
+With the database running, `pnpm dev` (or `pnpm dev:web`) is enough for day-to-day
+work. The app reads `DATABASE_URL` from `apps/web/.env.local`.
+
+> The worker is optional here. Imports and project history work; pressing **Forge
+> clips** returns a clear “worker is unreachable” message until you run the Compose
+> stack. That keeps the UI honest instead of pretending to render.
+
+Demo projects use metadata only, so covers and previews stay empty until a real
+run produces media.
+
+---
+
 ## Quickstart: CLI only
 
 You do not need Postgres, Redis or the web app to try the pipeline.
@@ -254,7 +294,8 @@ Outputs: `clips/*.mp4`, `thumbnails/*.jpg`, `captions/*.ass|srt`,
 
 ## Host development
 
-Run infrastructure in Docker, apps on the host:
+Run infrastructure in Docker, apps on the host (no Docker? see
+[Local UI without Docker](#local-ui-without-docker)):
 
 ```bash
 cp .env.example .env
@@ -290,6 +331,7 @@ Useful commands:
 pnpm typecheck
 pnpm lint
 pnpm test
+pnpm seed
 pnpm --filter @clipforge/web test
 
 cd apps/worker && python -m pytest -q

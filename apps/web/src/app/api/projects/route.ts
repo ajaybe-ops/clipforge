@@ -34,7 +34,7 @@ export async function GET() {
     return NextResponse.json(
       {
         error:
-          "Could not reach Postgres. Run `docker compose --env-file .env -f infra/docker-compose.yml up -d postgres` and apply migrations.",
+          "Could not reach Postgres. Run `pnpm dev:local` (local, no Docker) or start the Compose stack with `docker compose --env-file .env -f infra/docker-compose.yml up -d postgres`, then apply the migrations.",
         detail: error instanceof Error ? error.message : String(error),
       },
       { status: 503 },

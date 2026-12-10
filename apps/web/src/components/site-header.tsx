@@ -130,12 +130,14 @@ export function SiteHeader() {
             >
               <Github className="h-4 w-4" />
             </a>
-            <Link
-              href="/studio"
-              className="hidden h-9 items-center rounded-lg bg-white px-3.5 text-sm font-semibold text-black transition-transform hover:scale-[1.02] active:scale-[0.98] sm:inline-flex"
-            >
-              Open studio
-            </Link>
+            {pathname !== "/studio" ? (
+              <Link
+                href="/studio"
+                className="hidden h-9 items-center rounded-lg bg-white px-3.5 text-sm font-semibold text-black transition-transform hover:scale-[1.02] active:scale-[0.98] sm:inline-flex"
+              >
+                Open studio
+              </Link>
+            ) : null}
             <button
               ref={menuButtonRef}
               type="button"
@@ -187,12 +189,14 @@ export function SiteHeader() {
                 Command palette
               </button>
             </nav>
-            <Link
-              href="/studio"
-              className="mt-2 flex h-10 items-center justify-center rounded-xl bg-white text-sm font-semibold text-black"
-            >
-              Open studio
-            </Link>
+            {pathname !== "/studio" ? (
+              <Link
+                href="/studio"
+                className="mt-2 flex h-10 items-center justify-center rounded-xl bg-white text-sm font-semibold text-black"
+              >
+                Open studio
+              </Link>
+            ) : null}
           </div>
         ) : null}
       </header>
