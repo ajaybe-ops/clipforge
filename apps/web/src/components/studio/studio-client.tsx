@@ -10,6 +10,7 @@ import {
   ChevronRight,
   CircleDashed,
   Cpu,
+  Database,
   Film,
   Flame,
   Gauge,
@@ -18,7 +19,6 @@ import {
   Loader2,
   Scissors,
   Sparkles,
-  TriangleAlert,
   UploadCloud,
   Wand2,
   XCircle,
@@ -35,6 +35,10 @@ import {
 } from "@clipforge/shared";
 import { Badge, Button, Card, CardContent, Input, Progress } from "@clipforge/ui";
 import { UploadZone } from "@/components/studio/upload-zone";
+import {
+  DatabaseOfflineCard,
+  ForgeErrorAlert,
+} from "@/components/studio/system-status";
 import { cn, timeAgo } from "@/lib/utils";
 import {
   clipCountCopy,
@@ -221,7 +225,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
         .catch(() => null)) as { components?: { database?: string } } | null;
       if (health?.components?.database && health.components.database !== "ok") {
         throw new Error(
-          "The database is offline. Run `pnpm dev:local` (or start the Compose Postgres) and try again.",
+          "Postgres isn't reachable, so this project can't be created yet. Start it with the command below, then try again.",
         );
       }
 
@@ -334,25 +338,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
           </div>
         </div>
 
-        {dbError ? (
-          <div className="mt-8 flex items-start gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.06] p-4 text-sm">
-            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-            <div>
-              <p className="font-medium text-amber-100">Postgres is not reachable yet.</p>
-              <p className="mt-1 text-xs leading-5 text-amber-100/70">
-                Run{" "}
-                <code className="rounded bg-black/30 px-1 py-0.5 font-mono">pnpm dev:local</code>{" "}
-                to start a project-local database, apply the migrations and seed demo data — no
-                Docker required. Already running Compose? Use{" "}
-                <code className="rounded bg-black/30 px-1 py-0.5 font-mono">
-                  docker compose --env-file .env -f infra/docker-compose.yml up -d postgres
-                </code>
-                . You can still explore this page.
-              </p>
-              <p className="mt-1 font-mono text-[10px] text-amber-100/40">{dbError}</p>
-            </div>
-          </div>
-        ) : null}
+        {dbError ? <DatabaseOfflineCard detail={dbError} /> : null}
 
         <div className="mt-8 grid gap-5 lg:grid-cols-[1.35fr_0.65fr] lg:items-start">
           <Card className="overflow-hidden bg-card/60">
@@ -496,14 +482,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
               ) : null}
 
               {error ? (
-                <div
-                  role="alert"
-                  aria-live="assertive"
-                  className="flex items-start gap-2.5 rounded-xl border border-red-400/25 bg-red-500/[0.07] p-3 text-xs leading-5 text-red-100"
-                >
-                  <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-300" />
-                  <span>{error}</span>
-                </div>
+                <ForgeErrorAlert message={error} onDismiss={() => setError(null)} />
               ) : null}
             </CardContent>
           </Card>
@@ -630,7 +609,20 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
             </Link>
           </div>
 
-          {recent.length === 0 ? (
+          {dbError ? (
+            <div className="mt-5 flex items-start gap-3 rounded-2xl border border-dashed border-amber-300/20 bg-amber-400/[0.03] px-5 py-6">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-amber-300/20 bg-amber-400/10">
+                <Database className="h-4 w-4 text-amber-200/80" />
+              </span>
+              <div>
+                <p className="text-sm font-medium text-amber-50">History is offline too</p>
+                <p className="mt-1 max-w-md text-xs leading-5 text-muted-foreground">
+                  Recent runs reappear as soon as the database connection is restored. Nothing
+                  was deleted — the rows are still in Postgres.
+                </p>
+              </div>
+            </div>
+          ) : recent.length === 0 ? (
             <div className="mt-5 rounded-2xl border border-dashed border-white/[0.1] bg-white/[0.015] px-6 py-12 text-center">
               <span className="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-white/10 bg-white/[0.04]">
                 <Film className="h-5 w-5 text-muted-foreground" />
