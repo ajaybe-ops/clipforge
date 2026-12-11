@@ -6,9 +6,10 @@ import json
 import re
 import shutil
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
+from ..compat import UTC
 from ..config import settings
 from ..logging import get_logger
 from ..schemas import MediaInfo, Transcript

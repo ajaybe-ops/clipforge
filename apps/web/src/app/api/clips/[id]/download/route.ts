@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getClipRow } from "@/lib/queries";
-import { presignedGet } from "@/lib/storage";
+import { isLocalStorage, presignedGet } from "@/lib/storage";
 import { isUuid, jsonError } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -43,7 +43,11 @@ export async function GET(
   if (!key) return jsonError("This asset is not ready yet", 404);
   try {
     const url = await presignedGet(key, 3600, filename);
-    return NextResponse.redirect(url, 307);
+    // Local mode returns a path relative to this app; redirects need absolute.
+    return NextResponse.redirect(
+      isLocalStorage ? new URL(url, request.nextUrl.origin) : url,
+      307,
+    );
   } catch (error) {
     return NextResponse.json(
       { error: "Could not sign download URL", detail: error instanceof Error ? error.message : String(error) },

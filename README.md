@@ -30,7 +30,7 @@ free software, and the default path runs entirely on your machine.
 - [Screenshots](#screenshots)
 - [Architecture](#architecture)
 - [Quickstart: Docker](#quickstart-docker)
-- [Local UI without Docker](#local-ui-without-docker)
+- [Local mode without Docker](#local-mode-without-docker)
 - [Quickstart: CLI only](#quickstart-cli-only)
 - [Host development](#host-development)
 - [How the pipeline works](#how-the-pipeline-works)
@@ -215,44 +215,52 @@ The app needs `003_views.sql` because the project list reads
 
 ---
 
-## Local UI without Docker
+## Local mode without Docker
 
-You can run the full studio, project dashboard and API on a machine that has only
-Node and PostgreSQL — no Docker, no Redis, no MinIO, no FFmpeg. Rendering still
-needs the Compose stack; everything else works against a real database.
+`pnpm dev:local` runs the **real pipeline** with no Docker, Redis, MinIO, Ollama
+or CUDA. Uploads are transcoded, transcribed, scored, rendered to 9:16 with
+karaoke captions, thumbnailed and stored locally.
 
-Requirements: Node 20+, pnpm (or `corepack pnpm` if `corepack enable` cannot
-write its shims), and PostgreSQL 14+ installed locally. The script finds the
-server binaries under `C:\Program Files\PostgreSQL` or `$PG_BIN`.
+Requirements: Node 20+, PostgreSQL 14+, Python 3.10–3.12, and a runnable FFmpeg.
+The one-command helpers target **Windows** (PowerShell); the worker and the
+filesystem storage backend are OS-agnostic if you wire them up yourself. On
+Windows the scripts find Postgres under `C:\Program Files\PostgreSQL` (or
+`$PG_BIN`), a working FFmpeg (cached to `.dev/tools/ffmpeg.exe`), and Python.
 
 ```powershell
 pnpm install
-pnpm dev:local
+pnpm worker:install                 # installs the worker + local extras into Python
+pnpm dev:local -- -DownloadModel    # first run: also fetch the ~41 MB Vosk model
 ```
 
-On Windows you can also double-click **`dev.cmd`** instead of running the command.
+On Windows you can double-click **`dev.cmd`** instead.
 
-`dev:local` creates a throwaway cluster in `.dev/pgdata` on `127.0.0.1:55432`
-(trust auth, localhost only), applies every migration, seeds two demo projects,
-writes `apps/web/.env.local` and starts Next.js on http://localhost:3000.
+What the command starts:
+
+- a throwaway Postgres cluster in `.dev/pgdata` on `127.0.0.1:55432` (trust auth, localhost only), with every migration applied;
+- the FastAPI worker on `127.0.0.1:8001` with **in-process Celery tasks** (`TASK_ALWAYS_EAGER=true`), so no Redis is needed;
+- **filesystem storage** in `.dev/storage` (the web app streams it through `/api/storage/...` with HTTP Range support);
+- **Vosk** offline transcription with word timestamps (or faster-whisper automatically if it imports);
+- **heuristic** five-axis scoring, Pillow thumbnails and `libx264` rendering;
+- Next.js on http://localhost:3000, with `apps/web/.env.local` generated for you.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm dev:local` | Database + migrations + demo data + web app |
+| `pnpm dev:local` | Database + local worker + web app |
+| `pnpm dev:local -- -DownloadModel` | Same, and download the Vosk model if missing |
 | `pnpm dev:local -- -NoSeed` | Same, but keep your existing data |
+| `pnpm worker:local` | Run just the Docker-free worker |
 | `pnpm db:local` | Start/upgrade the database only |
 | `pnpm db:local -- -Action stop` | Stop it |
 | `pnpm db:local -- -Action reset` | Delete `.dev` and rebuild from scratch |
 
 With the database running, `pnpm dev` (or `pnpm dev:web`) is enough for day-to-day
-work. The app reads `DATABASE_URL` from `apps/web/.env.local`.
+UI work. Local mode is honest about its limits: face-following reframe, the
+large-v3 faster-whisper model, Ollama scoring and ComfyUI thumbnails stay off
+unless you install/run them. The Docker stack remains the maximum-quality path.
 
-> The worker is optional here. Imports and project history work; pressing **Forge
-> clips** returns a clear “worker is unreachable” message until you run the Compose
-> stack. That keeps the UI honest instead of pretending to render.
-
-Demo projects use metadata only, so covers and previews stay empty until a real
-run produces media.
+Demo projects are metadata only, so their covers and previews stay empty until a
+real run produces media.
 
 ---
 
@@ -297,7 +305,7 @@ Outputs: `clips/*.mp4`, `thumbnails/*.jpg`, `captions/*.ass|srt`,
 ## Host development
 
 Run infrastructure in Docker, apps on the host (no Docker? see
-[Local UI without Docker](#local-ui-without-docker)):
+[Local mode without Docker](#local-mode-without-docker)):
 
 ```bash
 cp .env.example .env
@@ -704,6 +712,11 @@ Next's standalone tracer needs symlink privileges. Build inside Docker, enable
 Windows Developer Mode, move the repo out of OneDrive, or run
 `NEXT_DISABLE_STANDALONE=1 pnpm --filter @clipforge/web build` for a local
 verification build (Docker builds still use standalone output).
+
+**`next dev` fails after a build, or `.next` cannot be deleted.**
+A previous build can leave `.next/standalone` with files OneDrive locks.
+`pnpm dev:local` clears `.next` first with a junction-safe delete; if you hit this
+manually, pause OneDrive sync and remove `apps/web/.next`.
 
 ---
 

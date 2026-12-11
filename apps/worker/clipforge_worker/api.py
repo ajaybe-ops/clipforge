@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import secrets
 import shutil
+import threading
 import uuid
 from typing import Annotated
 
@@ -75,6 +76,78 @@ class EnqueueResponse(BaseModel):
     message: str = ""
 
 
+def _dispatch(task_name: str, *args: str) -> EnqueueResponse:
+    """Queue via Redis in Docker, or run inline in a thread for local mode.
+
+    Celery's `send_task` deliberately bypasses `task_always_eager`, so eager
+    mode must call the registered task's `.run()` directly. A daemon thread
+    keeps the HTTP request fast while the whole chain (transcribe → detect →
+    render) runs in-process.
+    """
+    if settings.task_always_eager:
+        from . import tasks
+
+        functions = {
+            "clipforge.transcribe": tasks.transcribe_project,
+            "clipforge.render": tasks.render_clip,
+        }
+        function = functions.get(task_name)
+        if function is None:
+            raise RuntimeError(f"Unknown eager task: {task_name}")
+        thread = threading.Thread(
+            target=function.run,
+            args=tuple(args),
+            daemon=True,
+            name=f"clipforge-{task_name}",
+        )
+        thread.start()
+        return EnqueueResponse(
+            queued=True,
+            task=task_name,
+            message="Running in-process (local mode)",
+        )
+    result = celery_app.send_task(task_name, args=list(args))
+    return EnqueueResponse(queued=True, task=task_name, id=result.id)
+
+
+def _transcription_info() -> dict:
+    from .pipeline.transcribe import _vosk_model_path
+
+    requested = settings.transcribe_backend
+    try:
+        import faster_whisper  # noqa: F401
+
+        whisper_installed = True
+    except Exception:
+        whisper_installed = False
+    try:
+        import vosk  # noqa: F401
+
+        vosk_installed = True
+    except Exception:
+        vosk_installed = False
+    model_path = _vosk_model_path()
+    if requested in ("whisper", "faster-whisper", "faster_whisper"):
+        backend = "whisper" if whisper_installed else "unavailable"
+    elif requested == "vosk":
+        backend = "vosk" if vosk_installed and model_path else "unavailable"
+    elif whisper_installed:
+        backend = "whisper"
+    elif vosk_installed and model_path:
+        backend = "vosk"
+    else:
+        backend = "unavailable"
+    model = settings.whisper_model if backend == "whisper" else (model_path.name if model_path else "")
+    return {
+        "backend": backend,
+        "requested": requested,
+        "model": model,
+        "whisper_installed": whisper_installed,
+        "vosk_installed": vosk_installed,
+        "vosk_model": model_path.name if model_path else None,
+    }
+
+
 @app.get("/health")
 def health() -> dict:
     components: dict[str, str] = {}
@@ -86,16 +159,28 @@ def health() -> dict:
     except Exception as exc:
         components["database"] = f"error: {exc}"
         ok = False
-    try:
-        import redis
+    if settings.task_always_eager:
+        components["redis"] = "not required (eager tasks)"
+    else:
+        try:
+            import redis
 
-        redis.Redis.from_url(settings.redis_url, socket_timeout=2).ping()
-        components["redis"] = "ok"
-    except Exception as exc:
-        components["redis"] = f"error: {exc}"
-        ok = False
+            redis.Redis.from_url(settings.redis_url, socket_timeout=2).ping()
+            components["redis"] = "ok"
+        except Exception as exc:
+            components["redis"] = f"error: {exc}"
+            ok = False
     components["ffmpeg"] = "ok" if shutil.which(settings.ffmpeg_bin) else "missing"
-    return {"status": "ok" if ok else "degraded", "components": components, "version": "0.1.0"}
+    if components["ffmpeg"] != "ok":
+        ok = False
+    components["storage"] = settings.storage_backend
+    components["transcription"] = _transcription_info()["backend"]
+    return {
+        "status": "ok" if ok else "degraded",
+        "mode": "local" if settings.task_always_eager else "docker",
+        "components": components,
+        "version": "0.1.0",
+    }
 
 
 @app.get("/capabilities")
@@ -104,27 +189,32 @@ def capabilities() -> dict:
 
     ollama_ok = False
     ollama_models: list[str] = []
-    try:
-        response = httpx.get(f"{settings.ollama_url.rstrip('/')}/api/tags", timeout=2.5)
-        if response.status_code == 200:
-            ollama_ok = True
-            ollama_models = [model.get("name", "") for model in response.json().get("models", [])]
-    except Exception:
-        pass
+    if settings.llm_backend == "ollama":
+        try:
+            response = httpx.get(f"{settings.ollama_url.rstrip('/')}/api/tags", timeout=2.5)
+            if response.status_code == 200:
+                ollama_ok = True
+                ollama_models = [model.get("name", "") for model in response.json().get("models", [])]
+        except Exception:
+            pass
     comfy_ok = False
-    try:
-        response = httpx.get(f"{settings.comfyui_url.rstrip('/')}/system_stats", timeout=2.0)
-        comfy_ok = response.status_code == 200
-    except Exception:
-        pass
-    try:
-        whisper_installed = bool(__import__("faster_whisper"))
-    except Exception:
-        whisper_installed = False
+    if settings.thumbnail_provider == "comfyui":
+        try:
+            response = httpx.get(f"{settings.comfyui_url.rstrip('/')}/system_stats", timeout=2.0)
+            comfy_ok = response.status_code == 200
+        except Exception:
+            pass
+    transcription = _transcription_info()
     return {
+        "mode": "local" if settings.task_always_eager else "docker",
         "ffmpeg": bool(shutil.which(settings.ffmpeg_bin)),
         "cuda": _cuda_available(),
-        "whisper": {"installed": whisper_installed, "model": settings.whisper_model},
+        "transcription": transcription,
+        # Kept for older clients: mirrors the active transcriber.
+        "whisper": {
+            "installed": transcription["whisper_installed"],
+            "model": transcription["model"],
+        },
         "llm": {
             "backend": settings.llm_backend,
             "model": settings.ollama_model,
@@ -134,6 +224,10 @@ def capabilities() -> dict:
         "thumbnails": {
             "provider": settings.thumbnail_provider,
             "comfyui_reachable": comfy_ok,
+        },
+        "storage": {
+            "backend": settings.storage_backend,
+            "public_base_url": settings.public_base_url,
         },
         "reframe": settings.reframe_mode,
         "encoder": settings.resolved_encoder(),
@@ -162,11 +256,10 @@ def enqueue_process(payload: ProcessRequest) -> EnqueueResponse:
         db.commit()
     try:
         ensure_bucket()
-        result = celery_app.send_task("clipforge.transcribe", args=[payload.project_id])
+        return _dispatch("clipforge.transcribe", payload.project_id)
     except Exception as exc:
         log.error("failed to enqueue project %s: %s", payload.project_id, exc)
         raise HTTPException(status_code=503, detail=f"Queue unavailable: {exc}") from exc
-    return EnqueueResponse(queued=True, task="clipforge.transcribe", id=result.id)
 
 
 @app.post(
@@ -193,10 +286,9 @@ def enqueue_clip_render(clip_id: str, payload: ClipRenderRequest) -> EnqueueResp
         clip.error = None
         db.commit()
     try:
-        result = celery_app.send_task("clipforge.render", args=[clip_id])
+        return _dispatch("clipforge.render", clip_id)
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Queue unavailable: {exc}") from exc
-    return EnqueueResponse(queued=True, task="clipforge.render", id=result.id)
 
 
 @app.post(
@@ -222,14 +314,15 @@ def retry_project(project_id: str) -> EnqueueResponse:
         project.transcript = None
         db.commit()
     try:
-        result = celery_app.send_task("clipforge.transcribe", args=[project_id])
+        return _dispatch("clipforge.transcribe", project_id)
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Queue unavailable: {exc}") from exc
-    return EnqueueResponse(queued=True, task="clipforge.transcribe", id=result.id)
 
 
 @app.get("/jobs/{task_id}")
 def task_status(task_id: str) -> dict:
+    if settings.task_always_eager:
+        return {"id": task_id, "state": "IN-PROCESS", "ready": False, "result": None}
     result = celery_app.AsyncResult(task_id)
     return {
         "id": task_id,

@@ -31,8 +31,11 @@ dependencies = [
 scenes = ["scenedetect[opencv]>=0.6.4", "opencv-python-headless>=4.10.0.84"]
 reframe = ["opencv-python-headless>=4.10.0.84", "mediapipe>=0.10.14"]
 diarize = ["pyannote.audio>=3.3.2", "torch>=2.4.0", "torchaudio>=2.4.0"]
+# Docker-free Windows path: pure-Python Postgres driver, PyAV probing and
+# Vosk speech recognition (no ctranslate2/CUDA DLLs required).
+local = ["pg8000>=1.31.0", "av>=12.0.0", "vosk>=0.3.45"]
 dev = ["pytest>=8.3.3", "pytest-cov>=5.0.0", "ruff>=0.6.5"]
-all = ["clipforge-worker[scenes,dev]"]
+all = ["clipforge-worker[scenes,local,dev]"]
 
 [project.scripts]
 clipforge = "clipforge_worker.cli:main"

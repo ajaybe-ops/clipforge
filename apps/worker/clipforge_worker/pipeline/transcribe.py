@@ -1,8 +1,20 @@
-"""STAGE 2 — local transcription with faster-whisper (word-level timestamps)."""
+"""STAGE 2 — local transcription with word-level timestamps.
+
+Two free backends are supported:
+
+* faster-whisper (default in Docker) — best quality, needs the ctranslate2 wheel.
+* Vosk (default for the Docker-free Windows path) — a small offline model with
+  word timestamps and no compiled CUDA stack.
+
+`TRANSCRIBE_BACKEND=auto` picks faster-whisper when it imports, otherwise Vosk
+when a model is present, and explains how to fix it when neither works.
+"""
 
 from __future__ import annotations
 
+import json
 import re
+import wave
 from pathlib import Path
 from threading import Lock
 
@@ -15,6 +27,7 @@ from ..schemas import MediaInfo, Segment, Transcript, Word
 log = get_logger(__name__)
 
 _MODEL_CACHE: dict[tuple[str, str, str], object] = {}
+_VOSK_CACHE: dict[str, object] = {}
 _MODEL_LOCK = Lock()
 
 DEMO_SCRIPT = (
@@ -45,15 +58,69 @@ def transcribe(
         transcript = mock_transcript(media)
         return _finish(transcript, media, workdir, progress, diarize=False)
 
+    backend = _resolve_backend()
     _emit(progress, 0.05, "Extracting 16 kHz mono audio")
     wav = extract_audio(media.path, workdir / "audio.wav")
 
+    if backend == "vosk":
+        return _transcribe_vosk(media, wav, workdir, progress, language)
+    return _transcribe_whisper(media, wav, workdir, progress, language)
+
+
+def _resolve_backend() -> str:
+    requested = settings.transcribe_backend.strip().lower()
+    if requested in ("whisper", "faster-whisper", "faster_whisper"):
+        return "whisper"
+    if requested == "vosk":
+        return "vosk"
+    if requested in ("mock", "none"):
+        return "mock"
+    try:
+        import faster_whisper  # noqa: F401  # type: ignore
+
+        return "whisper"
+    except Exception:
+        pass
+    if _vosk_model_path() is not None:
+        return "vosk"
+    raise RuntimeError(
+        "No speech-to-text backend is available. Install faster-whisper, or "
+        "download a Vosk model and set VOSK_MODEL_PATH "
+        "(https://alphacephei.com/vosk/models)."
+    )
+
+
+def _vosk_model_path() -> Path | None:
+    candidates: list[Path] = []
+    if settings.vosk_model_path:
+        candidates.append(Path(settings.vosk_model_path))
+    candidates.extend(
+        [
+            Path(".dev/models/vosk-model-small-en-us-0.15"),
+            Path("../../.dev/models/vosk-model-small-en-us-0.15"),
+            Path("models/vosk-model-small-en-us-0.15"),
+        ]
+    )
+    for candidate in candidates:
+        path = candidate if candidate.is_absolute() else (Path.cwd() / candidate).resolve()
+        if (path / "am").exists() or (path / "conf").exists() or (path / "graph").exists():
+            return path
+    return None
+
+
+def _transcribe_whisper(
+    media: MediaInfo,
+    wav: Path,
+    workdir: Path,
+    progress,
+    language: str | None,
+) -> Transcript:
     try:
         from faster_whisper import WhisperModel  # type: ignore
-    except ImportError as exc:
+    except Exception as exc:
         raise RuntimeError(
-            "faster-whisper is not installed. Install the worker extras, or run with "
-            "`--mock-transcribe` for a zero-download demo."
+            "faster-whisper is not importable on this machine. Set "
+            "TRANSCRIBE_BACKEND=vosk with a downloaded model for the Docker-free path."
         ) from exc
 
     device, compute_type = settings.whisper_runtime()
@@ -121,6 +188,106 @@ def transcribe(
         mock=False,
     )
     return _finish(transcript, media, workdir, progress, diarize=True, audio_path=wav)
+
+
+def _transcribe_vosk(
+    media: MediaInfo,
+    wav: Path,
+    workdir: Path,
+    progress,
+    language: str | None,
+) -> Transcript:
+    """Vosk small models are ~40 MB, CPU-only, and return word timestamps."""
+    try:
+        from vosk import KaldiRecognizer, Model  # type: ignore
+    except Exception as exc:
+        raise RuntimeError("vosk is not installed. Run `pip install vosk`.") from exc
+
+    model_path = _vosk_model_path()
+    if model_path is None:
+        raise RuntimeError(
+            "VOSK_MODEL_PATH points at no model. Download "
+            "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip "
+            "and extract it under .dev/models."
+        )
+
+    with _MODEL_LOCK:
+        model = _VOSK_CACHE.get(str(model_path))
+        if model is None:
+            _emit(progress, 0.1, f"Loading Vosk model {model_path.name}")
+            model = Model(str(model_path))
+            _VOSK_CACHE[str(model_path)] = model
+
+    _emit(progress, 0.2, "Transcribing with Vosk (offline, CPU)")
+    recognizer = KaldiRecognizer(model, 16000)
+    recognizer.SetWords(True)
+
+    with wave.open(str(wav), "rb") as handle:
+        total_frames = max(1, handle.getnframes())
+        read_frames = 0
+        while True:
+            data = handle.readframes(4000)
+            if not data:
+                break
+            if recognizer.AcceptWaveform(data):
+                read_frames += 4000
+                if progress:
+                    progress(0.2 + 0.7 * min(1.0, read_frames / total_frames), "Transcribing")
+        final = json.loads(recognizer.FinalResult())
+
+    raw_words = final.get("result", [])
+    if not raw_words:
+        raise RuntimeError(
+            "Vosk could not hear any speech. Check that the video has clear audio, "
+            "or use a larger Vosk model."
+        )
+
+    words = [
+        Word(
+            word=str(item.get("word", "")).strip(),
+            start=float(item.get("start", 0)),
+            end=float(item.get("end", item.get("start", 0))),
+        )
+        for item in raw_words
+        if str(item.get("word", "")).strip()
+    ]
+    segments = _segments_from_words(words)
+    transcript = Transcript(
+        language=language or "en",
+        duration=media.duration or (words[-1].end if words else 0),
+        model=f"vosk/{model_path.name}",
+        text=str(final.get("text", "")).strip(),
+        segments=segments,
+        words=words,
+        speakers=[],
+        mock=False,
+    )
+    return _finish(transcript, media, workdir, progress, diarize=False, audio_path=wav)
+
+
+def _segments_from_words(words: list[Word], max_words: int = 14) -> list[Segment]:
+    """Group Vosk words into readable cues on pauses and sentence-ish breaks."""
+    segments: list[Segment] = []
+    current: list[Word] = []
+    for word in words:
+        if current:
+            gap = word.start - current[-1].end
+            if gap > 0.7 or len(current) >= max_words:
+                segments.append(_segment(current))
+                current = []
+        current.append(word)
+    if current:
+        segments.append(_segment(current))
+    return segments
+
+
+def _segment(words: list[Word]) -> Segment:
+    return Segment(
+        text=" ".join(word.word for word in words),
+        start=words[0].start,
+        end=words[-1].end,
+        words=list(words),
+    )
 
 
 def _finish(

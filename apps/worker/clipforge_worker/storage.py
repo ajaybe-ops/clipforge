@@ -1,9 +1,15 @@
-"""Object storage with an internal endpoint (containers) and a public endpoint (browser)."""
+"""Object storage: S3/MinIO for Compose, a plain directory for local mode.
+
+The rest of the pipeline only needs four operations (upload, download,
+exist, URL), so both backends stay interchangeable.
+"""
 
 from __future__ import annotations
 
 import mimetypes
+import shutil
 from pathlib import Path
+from urllib.parse import quote
 
 import boto3
 from botocore.client import Config
@@ -15,6 +21,29 @@ from .logging import get_logger
 log = get_logger(__name__)
 
 _client = None
+
+
+def is_local() -> bool:
+    return settings.storage_backend.strip().lower() == "local"
+
+
+def _local_root() -> Path:
+    root = Path(settings.local_storage_dir).expanduser()
+    if not root.is_absolute():
+        root = (Path.cwd() / root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _local_path(key: str) -> Path:
+    cleaned = key.replace("\\", "/").lstrip("/")
+    parts = [part for part in cleaned.split("/") if part not in ("", ".")]
+    if any(part == ".." for part in parts):
+        raise ValueError(f"Unsafe storage key: {key}")
+    path = _local_root().joinpath(*parts)
+    if not str(path.resolve()).startswith(str(_local_root().resolve())):
+        raise ValueError(f"Unsafe storage key: {key}")
+    return path
 
 
 def client():
@@ -35,6 +64,9 @@ def client():
 
 
 def ensure_bucket() -> None:
+    if is_local():
+        _local_root()
+        return
     try:
         client().head_bucket(Bucket=settings.s3_bucket)
     except ClientError as exc:
@@ -50,6 +82,12 @@ def upload_file(local_path: str | Path, key: str, content_type: str | None = Non
     if not path.exists():
         raise FileNotFoundError(path)
     guessed = content_type or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    if is_local():
+        target = _local_path(key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+        log.info("stored %s (%.1f MB)", key, target.stat().st_size / 1_048_576)
+        return key
     try:
         client().upload_file(
             str(path),
@@ -68,6 +106,12 @@ def download_file(key: str, target: str | Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and path.stat().st_size > 0:
         return path
+    if is_local():
+        source = _local_path(key)
+        if not source.exists():
+            raise FileNotFoundError(f"Object not found: {key}")
+        shutil.copy2(source, path)
+        return path
     try:
         client().download_file(settings.s3_bucket, key, str(path))
     except (BotoCoreError, ClientError) as exc:
@@ -75,7 +119,22 @@ def download_file(key: str, target: str | Path) -> Path:
     return path
 
 
+def object_exists(key: str) -> bool:
+    if is_local():
+        return _local_path(key).exists()
+    try:
+        client().head_object(Bucket=settings.s3_bucket, Key=key)
+        return True
+    except (BotoCoreError, ClientError):
+        return False
+
+
 def presigned_get(key: str, expires: int = 3600, download_name: str | None = None) -> str:
+    if is_local():
+        url = f"{settings.public_base_url.rstrip('/')}/api/storage/{quote(key)}"
+        if download_name:
+            url += f"?download={quote(download_name)}"
+        return url
     params = {"Bucket": settings.s3_bucket, "Key": key}
     if download_name:
         safe = download_name.replace('"', "")
@@ -84,6 +143,8 @@ def presigned_get(key: str, expires: int = 3600, download_name: str | None = Non
 
 
 def public_url(key: str) -> str | None:
+    if is_local():
+        return f"{settings.public_base_url.rstrip('/')}/api/storage/{quote(key)}"
     if not settings.s3_public_endpoint:
         return None
     return f"{settings.s3_public_endpoint.rstrip('/')}/{settings.s3_bucket}/{key}"

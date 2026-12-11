@@ -12,9 +12,15 @@ def configure_logging(level: str = "INFO") -> None:
     global _CONFIGURED
     if _CONFIGURED:
         return
+    # Windows consoles default to cp1252, which crashes on characters like "·".
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        except Exception:
+            pass
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(
-        logging.Formatter("%(asctime)s │ %(levelname)-7s │ %(name)s │ %(message)s", "%H:%M:%S")
+        logging.Formatter("%(asctime)s | %(levelname)-7s | %(name)s | %(message)s", "%H:%M:%S")
     )
     root = logging.getLogger()
     root.setLevel(level.upper())

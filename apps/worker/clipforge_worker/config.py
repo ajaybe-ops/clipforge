@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     api_rate_limit_per_minute: int = 120
 
     # storage
+    # "s3" (MinIO/AWS) or "local" (a plain directory, used by the Docker-free dev path).
+    storage_backend: str = "s3"
+    local_storage_dir: Path = Path("./.dev/storage")
+    public_base_url: str = "http://localhost:3000"
     s3_endpoint: str = "http://localhost:9000"
     s3_public_endpoint: str = "http://localhost:9000"
     s3_access_key: str = "clipforge"
@@ -40,11 +44,18 @@ class Settings(BaseSettings):
     s3_force_path_style: bool = True
 
     # transcription
+    # auto: faster-whisper when importable, otherwise Vosk when a model is
+    # present, otherwise a clear error. Override with "vosk" or "whisper".
+    transcribe_backend: str = "auto"
     whisper_model: str = "large-v3"
     whisper_device: str = "auto"
     whisper_compute_type: str = "auto"
     whisper_beam_size: int = 5
     whisper_language: str = ""
+    vosk_model_path: str = ""
+
+    # task runner: false = Celery + Redis (Docker), true = run tasks inline.
+    task_always_eager: bool = False
 
     # LLM
     llm_backend: str = "ollama"  # ollama | openai | heuristic

@@ -49,8 +49,17 @@ interface StudioClientProps {
 }
 
 interface Capabilities {
+  mode?: string;
   ffmpeg?: boolean;
   cuda?: boolean;
+  transcription?: {
+    backend?: string;
+    requested?: string;
+    model?: string;
+    whisper_installed?: boolean;
+    vosk_installed?: boolean;
+    vosk_model?: string | null;
+  };
   whisper?: { installed?: boolean; model?: string };
   llm?: {
     backend?: string;
@@ -58,6 +67,7 @@ interface Capabilities {
     ollama_reachable?: boolean;
   };
   thumbnails?: { provider?: string; comfyui_reachable?: boolean };
+  storage?: { backend?: string };
   reframe?: string;
   encoder?: string;
 }
@@ -68,17 +78,17 @@ const NEXT_STEPS = [
   {
     icon: Captions,
     title: "Word-level transcript",
-    body: "faster-whisper large-v3 with CUDA auto-detect, cached locally after the first run.",
+    body: "faster-whisper in Docker or Vosk offline in local mode. Either way you get word timestamps.",
   },
   {
     icon: Flame,
     title: "Five-axis scoring",
-    body: "Llama 3.1 on Ollama ranks hook, emotion, quotability, retention and shareability.",
+    body: "Llama 3.1 on Ollama when it is running, or ClipForge's deterministic heuristic scorer.",
   },
   {
     icon: Scissors,
     title: "9:16 render",
-    body: "Reframe, burn karaoke captions, normalize audio and encode with NVENC when present.",
+    body: "Reframe, burn karaoke captions, normalize audio and encode with x264 or NVENC.",
   },
   {
     icon: ImageIcon,
@@ -104,9 +114,10 @@ function uploadWithProgress(
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error(`Storage rejected the upload (HTTP ${xhr.status}). Is MinIO running?`));
+      else reject(new Error(`Storage rejected the upload (HTTP ${xhr.status}).`));
     };
-    xhr.onerror = () => reject(new Error("Network error while uploading to MinIO."));
+    xhr.onerror = () =>
+      reject(new Error("Upload failed — check that the web app and storage are reachable."));
     xhr.onabort = () => reject(new Error("Upload cancelled."));
     xhr.send(file);
   });
@@ -251,7 +262,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
       if (!startResponse.ok) {
         throw new Error(
           started.error ??
-            "The upload finished, but the worker did not accept the job. Check that Redis and the worker are running.",
+            "The upload finished, but the worker did not accept the job. Check that the worker is running.",
         );
       }
 
@@ -275,7 +286,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
   const phaseCopy: Record<Phase, string> = {
     idle: "",
     creating: "Creating the project…",
-    uploading: `Uploading to your MinIO — ${uploadPercent}%`,
+    uploading: `Uploading your video — ${uploadPercent}%`,
     starting: "Handing it to the worker…",
   };
 
@@ -494,26 +505,48 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   <CapabilityChip
                     ok={capabilitiesLoaded ? Boolean(capabilities) : undefined}
-                    label={capabilities ? "worker online" : "worker offline"}
-                    detail={capabilities ? undefined : "Rendering needs the FastAPI worker: docker compose up -d worker, or pnpm worker:api"}
+                    label={
+                      capabilities
+                        ? capabilities.mode === "local"
+                          ? "local worker online"
+                          : "worker online"
+                        : "worker offline"
+                    }
+                    detail={capabilities ? undefined : "Rendering needs the FastAPI worker: pnpm dev:local or docker compose up -d worker"}
                     icon={Cpu}
                   />
                   <CapabilityChip
                     ok={capabilities?.cuda}
                     label={capabilities?.cuda ? "CUDA" : "CPU"}
-                    detail="Whisper device is auto-detected."
+                    detail="Speech-to-text device is auto-detected."
                     icon={Gauge}
                   />
                   <CapabilityChip
-                    ok={capabilities?.llm?.ollama_reachable}
-                    label={capabilities?.llm?.model ?? "Ollama"}
-                    detail="Used for five-axis scoring."
+                    ok={
+                      capabilities?.llm?.backend === "heuristic"
+                        ? true
+                        : capabilities?.llm?.ollama_reachable
+                    }
+                    label={
+                      capabilities?.llm?.backend === "heuristic"
+                        ? "heuristic scorer"
+                        : capabilities?.llm?.model ?? "Ollama"
+                    }
+                    detail="Used for five-axis scoring. Ollama is optional."
                     icon={Flame}
                   />
                   <CapabilityChip
-                    ok={capabilities?.whisper?.installed}
-                    label={capabilities?.whisper?.model ?? "Whisper"}
-                    detail="faster-whisper model."
+                    ok={
+                      capabilities?.transcription
+                        ? capabilities.transcription.backend !== "unavailable"
+                        : capabilities?.whisper?.installed
+                    }
+                    label={
+                      capabilities?.transcription?.model ||
+                      capabilities?.whisper?.model ||
+                      "speech-to-text"
+                    }
+                    detail="faster-whisper or Vosk, both local."
                     icon={Captions}
                   />
                   <CapabilityChip
@@ -531,7 +564,7 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
                 </div>
                 <p className="mt-3 border-t border-white/[0.06] pt-3 text-[11px] leading-5 text-muted-foreground">
                   {capabilities
-                    ? `Encoder: ${capabilities.encoder ?? "auto"} · reframe: ${capabilities.reframe ?? "center"}. Missing optional services degrade gracefully.`
+                    ? `${capabilities.mode === "local" ? "Local mode" : "Docker mode"} · storage: ${capabilities.storage?.backend ?? "s3"} · encoder: ${capabilities.encoder ?? "auto"} · reframe: ${capabilities.reframe ?? "center"}. Missing optional services degrade gracefully.`
                     : "Rendering is paused until the worker is online. Imports, projects and history keep working."}
                 </p>
               </CardContent>

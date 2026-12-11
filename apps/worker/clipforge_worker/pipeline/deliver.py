@@ -5,12 +5,13 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 
 import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..compat import UTC
 from ..config import settings
 from ..logging import get_logger
 from ..models import Project, Webhook

@@ -26,4 +26,10 @@ celery_app.conf.update(
     result_expires=3600,
     task_soft_time_limit=60 * 60 * 3,
     task_time_limit=60 * 60 * 4,
+    # Docker-free mode: execute tasks inline (no Redis). The API still hands
+    # them to a background thread so HTTP requests stay fast.
+    task_always_eager=settings.task_always_eager,
+    task_eager_propagates=False,
+    # Never touch Redis to persist eager results; local mode has no broker.
+    task_store_eager_result=False,
 )

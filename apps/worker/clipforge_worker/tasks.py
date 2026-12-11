@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 from celery import Task
@@ -16,6 +16,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .celery_app import celery_app
+from .compat import UTC
 from .config import settings
 from .db import session_scope
 from .ffmpeg_utils import probe

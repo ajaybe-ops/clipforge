@@ -85,6 +85,13 @@ def run_with_progress(
 
 def probe(path: str | Path) -> MediaInfo:
     require_ffmpeg()
+    if shutil.which(settings.ffprobe_bin):
+        return _probe_ffprobe(path)
+    log.debug("ffprobe not found; probing %s with PyAV", path)
+    return _probe_pyav(path)
+
+
+def _probe_ffprobe(path: str | Path) -> MediaInfo:
     raw = run(
         [
             settings.ffprobe_bin,
@@ -126,6 +133,51 @@ def probe(path: str | Path) -> MediaInfo:
         audio_codec=(audio or {}).get("codec_name", ""),
         size_bytes=int(data.get("format", {}).get("size") or 0),
     )
+
+
+def _probe_pyav(path: str | Path) -> MediaInfo:
+    """Probe without ffprobe. PyAV bundles FFmpeg's demuxers in the wheel."""
+    try:
+        import av  # type: ignore
+    except ImportError as exc:
+        raise FFmpegError(
+            "Neither ffprobe nor PyAV is available. Install FFmpeg (which ships "
+            "ffprobe) or `pip install av` for the Docker-free path."
+        ) from exc
+
+    try:
+        with av.open(str(path)) as container:
+            video = next((s for s in container.streams if s.type == "video"), None)
+            audio = next((s for s in container.streams if s.type == "audio"), None)
+            if video is None:
+                raise FFmpegError("No video stream found in source file.")
+            duration = float(container.duration / av.time_base) if container.duration else 0.0
+            if duration <= 0 and video.duration and video.time_base:
+                duration = float(video.duration * video.time_base)
+            fps = float(video.average_rate) if video.average_rate else 30.0
+            width = int(video.codec_context.width or 0)
+            height = int(video.codec_context.height or 0)
+            try:
+                rotation = abs(int(video.metadata.get("rotate", 0)))
+            except (TypeError, ValueError):
+                rotation = 0
+            if rotation in (90, 270):
+                width, height = height, width
+            return MediaInfo(
+                path=str(path),
+                duration=round(duration, 3),
+                width=width,
+                height=height,
+                fps=round(fps, 3) or 30.0,
+                has_audio=audio is not None,
+                video_codec=video.codec_context.name or "",
+                audio_codec=audio.codec_context.name if audio else "",
+                size_bytes=Path(path).stat().st_size,
+            )
+    except FFmpegError:
+        raise
+    except Exception as exc:
+        raise FFmpegError(f"Could not read media with PyAV: {exc}") from exc
 
 
 def _parse_fps(value: str) -> float:
