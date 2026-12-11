@@ -214,6 +214,17 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
     let createdId: string | null = null;
     try {
       setPhase("creating");
+      // Postgres can be down while the worker is still online, which used to
+      // surface as a vague "could not create" error. Fail with the real cause.
+      const health = (await fetch("/api/health", { cache: "no-store" })
+        .then((response) => response.json())
+        .catch(() => null)) as { components?: { database?: string } } | null;
+      if (health?.components?.database && health.components.database !== "ok") {
+        throw new Error(
+          "The database is offline. Run `pnpm dev:local` (or start the Compose Postgres) and try again.",
+        );
+      }
+
       const body =
         mode === "upload" && file
           ? {
@@ -239,7 +250,8 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
         detail?: string;
       };
       if (!createResponse.ok || !created.project) {
-        throw new Error(created.error ?? created.detail ?? "Could not create the project.");
+        const detail = created.detail ? ` (${created.detail})` : "";
+        throw new Error(`${created.error ?? "Could not create the project."}${detail}`);
       }
       createdId = created.project.id;
 
@@ -258,11 +270,14 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
       const startResponse = await fetch(`/api/projects/${created.project.id}/start`, {
         method: "POST",
       });
-      const started = (await startResponse.json().catch(() => ({}))) as { error?: string };
+      const started = (await startResponse.json().catch(() => ({}))) as {
+        error?: string;
+        detail?: string;
+      };
       if (!startResponse.ok) {
+        const detail = started.detail ? ` (${started.detail})` : "";
         throw new Error(
-          started.error ??
-            "The upload finished, but the worker did not accept the job. Check that the worker is running.",
+          `${started.error ?? "The upload finished, but the worker did not accept the job. Check that the worker is running."}${detail}`,
         );
       }
 
