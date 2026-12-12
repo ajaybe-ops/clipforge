@@ -9,6 +9,7 @@ import secrets
 import shutil
 import threading
 import uuid
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 import httpx
@@ -29,10 +30,72 @@ from .storage import ensure_bucket
 configure_logging()
 log = get_logger(__name__)
 
+def recover_interrupted_jobs() -> int:
+    """Fail jobs that were running when the previous worker died.
+
+    In eager mode the task lives inside the web/worker process, so a restart
+    kills it without writing a final state. Leaving those rows "running" makes
+    the UI show a permanent spinner. On startup this process owns no tasks, so
+    every ``running`` row is orphaned by definition here.
+    """
+    from sqlalchemy import text
+
+    from .db import SessionLocal
+
+    message = "Interrupted by a worker restart. Re-run this project to finish."
+    try:
+        with SessionLocal() as db:
+            project_ids = (
+                db.execute(
+                    text(
+                        """
+                        UPDATE jobs
+                           SET status = 'failed',
+                               error = COALESCE(error, :message),
+                               finished_at = now()
+                         WHERE status = 'running'
+                        RETURNING project_id
+                        """
+                    ),
+                    {"message": message},
+                )
+                .scalars()
+                .all()
+            )
+            for project_id in set(project_ids):
+                db.execute(
+                    text(
+                        """
+                        UPDATE projects
+                           SET status = 'failed',
+                               error = COALESCE(error, :message),
+                               updated_at = now()
+                         WHERE id = :project_id
+                           AND status IN ('processing', 'queued')
+                        """
+                    ),
+                    {"message": message, "project_id": project_id},
+                )
+            db.commit()
+    except Exception as exc:  # noqa: BLE001  (a recovery miss must not stop startup)
+        log.warning("could not recover interrupted jobs: %s", exc)
+        return 0
+    if project_ids:
+        log.warning("marked %s interrupted job(s) as failed", len(project_ids))
+    return len(project_ids)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    recover_interrupted_jobs()
+    yield
+
+
 app = FastAPI(
     title="ClipForge Worker API",
     version="0.1.0",
     description="Self-hosted media pipeline control plane. No cloud calls.",
+    lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
