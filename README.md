@@ -6,7 +6,7 @@ captions and AI thumbnails — for $0 and without uploading your footage to
 someone else's cloud.
 
 [![CI](https://github.com/ajaybe-ops/clipforge/actions/workflows/ci.yml/badge.svg)](https://github.com/ajaybe-ops/clipforge/actions/workflows/ci.yml)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7C3AED.svg)](#license)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-FF4D1A.svg)](#license)
 ![Next.js 14](https://img.shields.io/badge/Next.js-14-black)
 ![FastAPI](https://img.shields.io/badge/FastAPI-worker-009688)
 ![FastAPI](https://img.shields.io/badge/Celery-Redis-37814A)
@@ -44,6 +44,7 @@ free software, and the default path runs entirely on your machine.
 - [Repository layout](#repository-layout)
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
+- [Design Language](#design-language)
 - [Honest deviations from the brief](#honest-deviations-from-the-brief)
 - [Roadmap](#roadmap)
 - [Contributing, privacy, license](#contributing-privacy-license)
@@ -421,8 +422,10 @@ by the Python ASS writer:
 Export presets: TikTok, Instagram Reels, YouTube Shorts, LinkedIn, X/Twitter.
 Each carries a max duration and safe-zone fractions used by the renderer and UI.
 
-Change defaults with `DEFAULT_CAPTION_STYLE` and `BRAND_COLOR`, or switch per
-clip in the studio (queues a single-clip re-render).
+Change defaults with `DEFAULT_CAPTION_STYLE`, and set the thumbnail accent with
+`BRAND_COLOR` (defaults to the sodium orange `#FF4D1A`, expanded into a
+single-hue tint set per variant), or switch caption style per clip in the studio
+(queues a single-clip re-render).
 
 ---
 
@@ -720,6 +723,45 @@ manually, pause OneDrive sync and remove `apps/web/.next`.
 
 ---
 
+## Design Language
+
+ClipForge looks like an editing bay at 2am, not a SaaS dashboard. Four rules
+keep it there.
+
+**Content is the star.** The video frame is always the brightest surface.
+Chrome recedes into near-black (`#0A0A0B`), panels (`#111113`) and hairlines.
+Cards never cast shadows; depth comes from a 1px border (`#232326`) and a
+slightly lighter surface, never from blur. A 3% SVG grain covers the app so the
+dark palette reads analog instead of flat.
+
+**One accent.** Sodium orange `#FF4D1A` is the darkroom safety light: at most
+once per viewport, usually the primary action or the REC dot. Everything else is
+grayscale. Semantic colour (green, amber, grey) belongs to virality scores and
+status only. Purple gradients, glassmorphism and emoji icons are banned.
+
+**Editorial tension.** Instrument Serif appears only in headlines, clip titles
+and large numeric readouts — the Criterion note inside a technical room. Geist
+Sans carries UI copy; Geist Mono carries timestamps, scores, dimensions and
+shortcuts. Numbers should read like instrument values, not marketing stats.
+
+**Tactile motion.** Nothing appears instantly. Controls press to 0.98 with a
+spring return. Progress is a strip of small frames filling left to right, never
+a spinner. Clip cards enter with a 60ms stagger; scores spring from zero so they
+feel measured. Use 120ms for hover, 300ms for layout, 420ms for sheets, and keep
+ambient loops between four and eight seconds. `prefers-reduced-motion` collapses
+springs to near-instant transitions and stops the reel and previews.
+
+Tokens live in `apps/web/src/lib/design-tokens.ts` and are mapped in
+`tailwind.config.ts`; never hard-code a hex. Radii are 8px for controls, 12px
+for cards, 16px for modals, 6px for frames. A complete light theme ships under
+`[data-theme="light"]` with the orange preserved - not a dimmed copy of dark.
+
+Instrument Serif is self-hosted in `apps/web/src/app/fonts/` (SIL OFL 1.1,
+license included). Geist ships from the `geist` package. No font is fetched
+from Google at build or runtime, so the production build works offline.
+
+---
+
 ## Honest deviations from the brief
 
 - **Celery instead of BullMQ.** The media/AI worker is Python; Celery avoids a
@@ -746,6 +788,16 @@ manually, pause OneDrive sync and remove `apps/web/.next`.
 - **Batch mode is API-first today.** Each `POST /api/projects` + `/start` pair is
   independent, so scripts can queue many sources; the dedicated multi-file queue
   screen with per-project concurrency controls is on the roadmap.
+- **The results grid shows only actions with endpoints.** Download, copy caption
+  and choose-thumbnail are real; per-clip delete and "regenerate thumbnail" are
+  omitted rather than rendered as dead buttons.
+- **Thumbnail selection is the A/B choice among three pipeline variants.** The
+  inline headline editor from the brief is not exposed, because overlay text is
+  burned in server-side and there is no endpoint to re-render it yet.
+- **Export platform chips move the safe-zone guide.** Every preset renders at
+  1080×1920, so changing the chip does not re-encode the already-finished file.
+- **The landing mock is an animated rendering of the bay**, not a recorded video
+  or a fake browser screenshot. It uses the same components as the real screen.
 
 None of these change the promise: the default path is free, local, watermark-free
 and inspectable.

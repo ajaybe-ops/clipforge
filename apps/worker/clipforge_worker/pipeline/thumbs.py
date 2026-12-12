@@ -1,12 +1,14 @@
 """STAGE 5 — thumbnail studio.
 
 Default provider is Pillow: zero downloads, no GPU, still produces three
-scroll-stopping 9:16 variants with hook text, face cutout and a brand strip.
+scroll-stopping 9:16 variants with hook text and a face cutout. No score chip,
+no brand strip, no watermark — the poster stays clean enough to publish.
 Set THUMBNAIL_PROVIDER=comfyui to use FLUX.1-schnell locally instead.
 """
 
 from __future__ import annotations
 
+import colorsys
 import re
 from pathlib import Path
 
@@ -20,7 +22,6 @@ from ..schemas import MediaInfo, ThumbnailArtifact
 
 log = get_logger(__name__)
 
-ACCENTS = ["#7C3AED", "#F59E0B", "#22D3EE", "#F43F5E", "#22C55E"]
 FONT_CANDIDATES = [
     "C:/Windows/Fonts/impact.ttf",
     "C:/Windows/Fonts/arialbd.ttf",
@@ -80,9 +81,10 @@ def make_thumbnails(
             log.warning("ComfyUI thumbnails failed (%s); falling back to Pillow", exc)
 
     artifacts: list[ThumbnailArtifact] = []
+    accents = _accent_palette(settings.brand_color, count)
     for index in range(count):
         frame = ranked[index % len(ranked)]
-        accent = ACCENTS[index % len(ACCENTS)]
+        accent = accents[index]
         target = workdir / f"{clip_id}_thumb_{index + 1}.jpg"
         compose_thumbnail(
             frame_path=frame,
@@ -110,6 +112,36 @@ def _spread_fractions(count: int) -> list[float]:
     if count <= 1:
         return [0.45]
     return [0.18 + (0.62 * index / (count - 1)) for index in range(count)]
+
+
+def _accent_palette(base: str, count: int) -> list[str]:
+    """Sodium-family tints of BRAND_COLOR, one per variant.
+
+    Keeps every variant inside a single hue so the set reads as one design
+    system, while lightness/saturation shifts still give each poster its own
+    character.
+    """
+    value = base.lstrip("#")
+    if len(value) == 3:
+        value = "".join(char * 2 for char in value)
+    try:
+        red, green, blue = (int(value[index : index + 2], 16) / 255 for index in (0, 2, 4))
+    except (ValueError, IndexError):
+        red, green, blue = 1.0, 0.30, 0.10
+    hue, saturation, brightness = colorsys.rgb_to_hsv(red, green, blue)
+    specs = [
+        (saturation, brightness),
+        (saturation * 0.78, min(1.0, brightness * 1.04)),
+        (min(1.0, saturation * 1.08), brightness * 0.82),
+        (saturation * 0.6, min(1.0, brightness * 1.12)),
+        (min(1.0, saturation * 1.15), brightness * 0.66),
+    ]
+    palette: list[str] = []
+    for index in range(max(1, count)):
+        spec_saturation, spec_brightness = specs[index % len(specs)]
+        rr, gg, bb = colorsys.hsv_to_rgb(hue, spec_saturation, spec_brightness)
+        palette.append(f"#{round(rr * 255):02X}{round(gg * 255):02X}{round(bb * 255):02X}")
+    return palette
 
 
 def _frame_score(path: Path) -> float:
@@ -172,8 +204,6 @@ def compose_thumbnail(
     base = Image.alpha_composite(base.convert("RGBA"), overlay)
 
     title_font = _font(int(width * 0.095))
-    label_font = _font(int(width * 0.034))
-    small_font = _font(int(width * 0.028))
 
     text_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     text_draw = ImageDraw.Draw(text_layer)
@@ -196,24 +226,9 @@ def compose_thumbnail(
         )
         text_y += int((bbox[3] - bbox[1]) * 1.28)
 
-    # Score pill, top-left.
-    pill_text = f"VIRALITY {score}/100"
-    pill_box = text_draw.textbbox((0, 0), pill_text, font=small_font)
-    pill_w = pill_box[2] - pill_box[0] + 44
-    pill_h = pill_box[3] - pill_box[1] + 26
-    text_draw.rounded_rectangle(
-        (48, 44, 48 + pill_w, 44 + pill_h), radius=pill_h // 2, fill=(0, 0, 0, 185),
-        outline=accent_rgb + (255,), width=2,
-    )
-    text_draw.text((70, 56), pill_text, font=small_font, fill=(255, 255, 255))
-
-    # Brand strip (no logo/watermark — just color and useful metadata).
-    strip_y = height - 132
-    text_draw.rectangle((0, strip_y, width, height), fill=(10, 10, 12, 220))
-    text_draw.rectangle((0, strip_y, width, strip_y + 8), fill=accent_rgb)
-    meta = f"FULL CLIP  ·  {_duration_label(score)}" if variant % 2 else "FULL CLIP  ·  NO WATERMARK"
-    text_draw.text((48, strip_y + 44), meta, font=label_font, fill=(240, 240, 245))
-
+    # Poster stays clean: headline plus an optional accent ring around the face.
+    # No score pill and no brand strip — anything burned in here ships to the
+    # platform, so it must earn its pixels as content, not as branding.
     if variant in (1, 2):
         face = _face_cutout(frame_path, int(width * 0.38))
         if face:
@@ -317,7 +332,7 @@ def _duration_label(score: int) -> str:
 def _hex(value: str) -> tuple[int, int, int]:
     value = value.lstrip("#")
     if len(value) != 6:
-        return (124, 58, 237)
+        return (255, 77, 26)
     return tuple(int(value[index : index + 2], 16) for index in (0, 2, 4))  # type: ignore
 
 

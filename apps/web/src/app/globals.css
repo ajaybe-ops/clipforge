@@ -2,28 +2,102 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * "The Editing Bay" — global surface.
+ *
+ * Every token is stored as an sRGB channel triplet so Tailwind can apply
+ * opacity modifiers (`border-line/60`, `bg-accent/10`) and so the light theme
+ * can swap the whole palette without touching a component. Dark is the
+ * default; light ships under `[data-theme="light"]` and is opted into
+ * explicitly. Contrast targets: body text >= 7:1, 11px mono metadata >= 4.5:1.
+ */
 @layer base {
   :root {
-    --background: 240 10% 4%;
-    --foreground: 0 0% 98%;
-    --card: 240 8% 7%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 8% 7%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 263 75% 62%;
+    /* Legacy HSL aliases, retuned to the Editing Bay palette. */
+    --background: 240 6% 4%; /* #0A0A0B */
+    --foreground: 240 5% 96%; /* #F4F4F5 */
+    --card: 240 5% 7%; /* #111113 */
+    --card-foreground: 240 5% 96%;
+    --popover: 240 5% 7%;
+    --popover-foreground: 240 5% 96%;
+    --primary: 13 100% 55%; /* #FF4D1A sodium */
+    --primary-foreground: 240 6% 4%;
+    --secondary: 240 4% 10%;
+    --secondary-foreground: 240 5% 96%;
+    --muted: 240 4% 10%;
+    --muted-foreground: 240 5% 64%;
+    --accent: 13 100% 55%;
+    --accent-foreground: 240 6% 4%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 240 4% 15%; /* #232326 */
+    --input: 240 4% 17%; /* #2A2A2F */
+    --ring: 13 100% 55%;
+    --radius: 0.5rem;
+
+    /* Editing Bay channels — consumed by Tailwind and CSS alike. */
+    --bg-void: 10 10 11;
+    --bg-panel: 17 17 19;
+    --bg-elevated: 24 24 27;
+    --bg-elevated-hover: 28 28 31;
+    --bg-inset: 14 14 16;
+    --border-subtle: 35 35 38;
+    --border-strong: 46 46 51;
+    --text-primary: 244 244 245;
+    --text-secondary: 161 161 170;
+    --text-tertiary: 127 127 137;
+    --text-inverse: 10 10 11;
+    --accent: 255 77 26;
+    --accent-hover: 255 101 52;
+    --accent-glow: rgb(var(--accent) / 0.12);
+    --score-high: 74 222 128;
+    --score-mid: 251 191 36;
+    --score-low: 133 133 142;
+    --danger: 239 68 68;
+    --success: 34 197 94;
+  }
+
+  [data-theme="light"] {
+    --background: 40 20% 98%;
+    --foreground: 240 6% 6%;
+    --card: 40 20% 98%;
+    --card-foreground: 240 6% 6%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 6% 6%;
+    --primary: 13 100% 39%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 240 4% 14%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 4% 14%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 240 4% 16%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 5% 16%;
-    --input: 240 5% 18%;
-    --ring: 263 75% 62%;
-    --radius: 0.9rem;
+    --secondary: 40 10% 92%;
+    --secondary-foreground: 240 6% 6%;
+    --muted: 40 10% 92%;
+    --muted-foreground: 240 4% 38%;
+    --accent: 13 100% 39%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 40 8% 88%;
+    --input: 40 8% 86%;
+    --ring: 13 100% 39%;
+
+    /* Not a dimmed dark theme: warm paper, ink text, darker orange that
+       still clears AA for white button labels and for accent text. */
+    --bg-void: 250 250 249;
+    --bg-panel: 244 244 245;
+    --bg-elevated: 255 255 255;
+    --bg-elevated-hover: 250 250 249;
+    --bg-inset: 241 241 240;
+    --border-subtle: 228 228 226;
+    --border-strong: 212 212 210;
+    --text-primary: 17 17 19;
+    --text-secondary: 82 82 91;
+    --text-tertiary: 107 107 115;
+    --text-inverse: 250 250 249;
+    --accent: 201 52 9;
+    --accent-hover: 168 42 7;
+    --score-high: 21 128 61;
+    --score-mid: 180 83 9;
+    --score-low: 82 82 91;
+    --danger: 185 28 28;
+    --success: 21 128 61;
   }
 
   * {
@@ -35,15 +109,20 @@
     color-scheme: dark;
   }
 
+  [data-theme="light"] {
+    color-scheme: light;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;
+    font-feature-settings: "ss01" on, "cv01" on;
   }
 
   ::selection {
-    background: rgba(168, 85, 247, 0.35);
-    color: white;
+    background: rgb(var(--accent) / 0.3);
+    color: #fff;
   }
 
   ::-webkit-scrollbar {
@@ -51,67 +130,73 @@
     height: 10px;
   }
   ::-webkit-scrollbar-track {
-    background: #09090c;
+    background: rgb(var(--bg-void));
   }
   ::-webkit-scrollbar-thumb {
-    background: #2a2a33;
+    background: rgb(var(--border-strong));
     border-radius: 999px;
-    border: 2px solid #09090c;
+    border: 2px solid rgb(var(--bg-void));
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #3d3d4a;
+    background: rgb(var(--text-tertiary));
   }
 
+  /* Keyboard focus only. Never remove it. */
   :focus-visible {
-    outline: 2px solid hsl(var(--ring));
-    outline-offset: 2px;
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 3px;
   }
 }
 
 @layer utilities {
+  /* Neutral editorial gradient — no purple/blue "AI" ramp. */
   .text-gradient {
-    background: linear-gradient(100deg, #ffffff 5%, #c4b5fd 38%, #f0abfc 62%, #fb923c 96%);
+    background: linear-gradient(
+      100deg,
+      rgb(var(--text-primary)) 0%,
+      rgb(var(--text-secondary)) 100%
+    );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
 
   .text-gradient-brand {
-    background: linear-gradient(100deg, #a78bfa, #f0abfc 55%, #fb923c);
+    background: linear-gradient(
+      100deg,
+      rgb(var(--text-primary)) 0%,
+      rgb(var(--text-secondary)) 45%,
+      rgb(var(--accent)) 100%
+    );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
 
-  .glass {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02));
-    backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
+  /* Solid panels; blur is reserved for modal backdrops at 2px. */
+  .glass,
   .glass-strong {
-    background: rgba(12, 12, 16, 0.82);
-    backdrop-filter: blur(24px);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgb(var(--bg-panel));
+    border: 1px solid rgb(var(--border-subtle));
   }
 
   .grid-bg {
     background-image:
-      linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-    background-size: 56px 56px;
-    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 20%, transparent 78%);
-    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 20%, transparent 78%);
+      linear-gradient(to right, rgb(var(--text-primary) / 0.02) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--text-primary) / 0.02) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 15%, transparent 78%);
+    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, black 15%, transparent 78%);
   }
 
-  .glow-violet {
-    background: radial-gradient(circle at center, rgba(139, 92, 246, 0.3), transparent 65%);
-    filter: blur(60px);
-  }
-
+  .glow-violet,
   .glow-orange {
-    background: radial-gradient(circle at center, rgba(251, 146, 60, 0.18), transparent 65%);
-    filter: blur(70px);
+    background: radial-gradient(
+      circle at center,
+      rgb(var(--accent) / 0.16),
+      transparent 65%
+    );
+    filter: blur(60px);
   }
 
   .noise::after {
@@ -120,16 +205,16 @@
     inset: 0;
     pointer-events: none;
     z-index: 60;
-    opacity: 0.022;
+    opacity: 0.03;
     background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
   .shimmer {
     background-image: linear-gradient(
       100deg,
-      rgba(255, 255, 255, 0.03) 20%,
-      rgba(255, 255, 255, 0.09) 40%,
-      rgba(255, 255, 255, 0.03) 60%
+      rgb(var(--text-primary) / 0.03) 20%,
+      rgb(var(--text-primary) / 0.08) 40%,
+      rgb(var(--text-primary) / 0.03) 60%
     );
     background-size: 200% 100%;
   }
@@ -144,15 +229,19 @@
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom);
   }
+
+  .hairline-inset {
+    box-shadow: inset 0 1px 0 rgb(var(--text-primary) / 0.03);
+  }
 }
 
 @layer components {
   .section-label {
-    @apply inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground;
+    @apply inline-flex items-center gap-2 rounded-md border border-line bg-panel px-2.5 py-1 text-xs font-medium uppercase tracking-[0.16em] text-ink-tertiary;
   }
 
   .card-interactive {
-    @apply transition-all duration-300 hover:-translate-y-0.5 hover:border-white/15 hover:shadow-2xl hover:shadow-black/40;
+    @apply transition-colors duration-standard hover:border-line-strong;
   }
 
   .prose-clipforge p {
@@ -160,7 +249,7 @@
   }
 
   .skip-link {
-    @apply fixed left-4 top-3 z-[200] -translate-y-24 rounded-lg border border-white/15 bg-[#0c0c10] px-4 py-2 text-sm font-medium shadow-xl transition-transform duration-150;
+    @apply fixed left-4 top-3 z-[200] -translate-y-24 rounded-md border border-line-strong bg-panel px-4 py-2 text-sm font-medium transition-transform duration-micro;
   }
 
   .skip-link:focus-visible {

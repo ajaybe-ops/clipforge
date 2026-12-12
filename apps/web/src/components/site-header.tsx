@@ -1,19 +1,26 @@
 "use client";
 
+/**
+ * SiteHeader — the bay door.
+ *
+ * Intent: a thin instrument rail. Wordmark in mono caps, navigation in
+ * neutral sans, one bordered "New clip" key. No gradient logo, no blur,
+ * no badge shouting "free forever". The product speaks for itself.
+ */
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Command, Github, Menu, Scissors, Sparkles, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Badge } from "@clipforge/ui";
+import { Command, Film, Github, Menu, Plus, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { GITHUB_URL } from "@/lib/site";
 import { CommandPalette } from "./command-palette";
 
 const NAV = [
+  { href: "/new", label: "New" },
   { href: "/studio", label: "Studio" },
-  { href: "/#features", label: "Features" },
-  { href: "/#how", label: "How it works" },
-  { href: "/#faq", label: "FAQ" },
+  { href: "/#pipeline", label: "Pipeline" },
+  { href: "/#hardware", label: "Hardware" },
 ];
 
 export function SiteHeader() {
@@ -21,13 +28,9 @@ export function SiteHeader() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
-
-  const isStudio = pathname.startsWith("/studio") || pathname.startsWith("/projects");
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -45,66 +48,48 @@ export function SiteHeader() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Close the mobile sheet on navigation.
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-        menuButtonRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    panelRef.current?.querySelector<HTMLElement>("a,button")?.focus();
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen]);
+  const isActive = (href: string) =>
+    href === "/new" ? pathname.startsWith("/new") || pathname.startsWith("/jobs") : pathname.startsWith(href);
 
   return (
     <>
       <header
         className={cn(
-          "sticky top-0 z-50 w-full border-b transition-all duration-300",
-          scrolled || menuOpen
-            ? "border-white/10 bg-[#08080b]/85 backdrop-blur-xl"
-            : "border-transparent bg-transparent",
+          "sticky top-0 z-50 w-full border-b transition-colors duration-standard",
+          scrolled || menuOpen ? "border-line bg-void/95" : "border-transparent bg-transparent",
         )}
       >
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-5 sm:px-8">
-          <div className="flex items-center gap-8">
+        <div className="mx-auto flex h-14 w-full max-w-content items-center justify-between px-5 sm:px-6">
+          <div className="flex items-center gap-7">
             <Link href="/" className="group flex items-center gap-2.5" aria-label="ClipForge home">
-              <span className="relative grid h-8 w-8 place-items-center overflow-hidden rounded-lg bg-gradient-to-br from-violet-500 via-fuchsia-500 to-orange-400 shadow-lg shadow-fuchsia-500/25">
-                <Scissors className="h-4 w-4 text-white" />
+              <span className="grid h-6 w-6 place-items-center rounded-[4px] border border-line-strong bg-panel text-ink transition-colors group-hover:border-ink-tertiary">
+                <Film className="h-3.5 w-3.5" />
               </span>
-              <span className="text-[15px] font-semibold tracking-tight">
-                Clip<span className="text-gradient-brand">Forge</span>
+              <span className="font-mono text-[12px] font-medium uppercase tracking-[0.22em] text-ink">
+                Clipforge
               </span>
-              <Badge variant="brand" className="hidden sm:inline-flex">
-                <Sparkles className="h-2.5 w-2.5" /> free forever
-              </Badge>
             </Link>
-            <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
-              {NAV.map((item) => {
-                const active = item.href === "/studio" ? isStudio : false;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "rounded-lg px-3 py-1.5 text-sm transition-colors",
-                      active
-                        ? "bg-white/[0.06] text-foreground"
-                        : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground",
-                    )}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
+
+            <nav className="hidden items-center gap-5 md:flex" aria-label="Main">
+              {NAV.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive(item.href) ? "page" : undefined}
+                  className={cn(
+                    "font-mono text-[11px] uppercase tracking-[0.12em] transition-colors duration-micro",
+                    isActive(item.href)
+                      ? "text-ink"
+                      : "text-ink-tertiary hover:text-ink-secondary",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              ))}
             </nav>
           </div>
 
@@ -112,40 +97,37 @@ export function SiteHeader() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="hidden h-9 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs text-muted-foreground transition-colors hover:border-white/20 hover:text-foreground sm:flex"
               aria-label="Open command palette"
+              className="hidden h-8 items-center gap-2 rounded-md border border-line px-2.5 text-[11px] text-ink-tertiary transition-colors duration-micro hover:border-line-strong hover:text-ink-secondary sm:flex"
             >
-              <Command className="h-3.5 w-3.5" />
-              <span>Commands</span>
-              <kbd className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px]">
-                ⌘K
-              </kbd>
+              <Command className="h-3 w-3" />
+              <span className="font-mono uppercase tracking-[0.1em]">⌘K</span>
             </button>
+
+            <Link
+              href="/new"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line-strong px-3 font-mono text-[11px] uppercase tracking-[0.1em] text-ink transition-colors duration-micro hover:border-ink-tertiary hover:bg-panel"
+            >
+              <Plus className="h-3 w-3" />
+              New clip
+            </Link>
+
             <a
               href={GITHUB_URL}
               target="_blank"
-              rel="noreferrer noopener"
-              className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+              rel="noreferrer"
               aria-label="ClipForge on GitHub"
+              className="grid h-8 w-8 place-items-center rounded-md text-ink-tertiary transition-colors duration-micro hover:bg-panel hover:text-ink"
             >
               <Github className="h-4 w-4" />
             </a>
-            {pathname !== "/studio" ? (
-              <Link
-                href="/studio"
-                className="hidden h-9 items-center rounded-lg bg-white px-3.5 text-sm font-semibold text-black transition-transform hover:scale-[1.02] active:scale-[0.98] sm:inline-flex"
-              >
-                Open studio
-              </Link>
-            ) : null}
+
             <button
-              ref={menuButtonRef}
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
-              className="grid h-9 w-9 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground md:hidden"
               aria-label={menuOpen ? "Close menu" : "Open menu"}
               aria-expanded={menuOpen}
-              aria-controls="mobile-nav"
+              className="grid h-8 w-8 place-items-center rounded-md text-ink-secondary transition-colors hover:bg-panel hover:text-ink md:hidden"
             >
               {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -153,53 +135,31 @@ export function SiteHeader() {
         </div>
 
         {menuOpen ? (
-          <div
-            ref={panelRef}
-            id="mobile-nav"
-            className="border-t border-white/[0.07] bg-[#08080b]/95 px-5 pb-4 pt-2 backdrop-blur-xl md:hidden"
+          <nav
+            aria-label="Mobile"
+            className="border-t border-line bg-void px-5 py-3 md:hidden"
           >
-            <nav className="flex flex-col" aria-label="Mobile">
-              {NAV.map((item) => {
-                const active = item.href === "/studio" ? isStudio : false;
-                return (
+            <ul className="space-y-1">
+              {NAV.map((item) => (
+                <li key={item.href}>
                   <Link
-                    key={item.href}
                     href={item.href}
-                    aria-current={active ? "page" : undefined}
                     className={cn(
-                      "rounded-lg px-3 py-2.5 text-sm transition-colors",
-                      active
-                        ? "bg-white/[0.06] text-foreground"
-                        : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground",
+                      "block rounded-md px-2 py-2 font-mono text-[12px] uppercase tracking-[0.12em]",
+                      isActive(item.href)
+                        ? "bg-panel text-ink"
+                        : "text-ink-secondary hover:bg-panel hover:text-ink",
                     )}
                   >
                     {item.label}
                   </Link>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setPaletteOpen(true);
-                }}
-                className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-muted-foreground transition-colors hover:bg-white/[0.04] hover:text-foreground"
-              >
-                <Command className="h-4 w-4" />
-                Command palette
-              </button>
-            </nav>
-            {pathname !== "/studio" ? (
-              <Link
-                href="/studio"
-                className="mt-2 flex h-10 items-center justify-center rounded-xl bg-white text-sm font-semibold text-black"
-              >
-                Open studio
-              </Link>
-            ) : null}
-          </div>
+                </li>
+              ))}
+            </ul>
+          </nav>
         ) : null}
       </header>
+
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </>
   );

@@ -134,7 +134,7 @@ services:
       COMFYUI_URL: http://comfyui:8188
       COMFYUI_WORKFLOW: /app/workflows/flux_schnell_img2img.json
       DEFAULT_CAPTION_STYLE: ${DEFAULT_CAPTION_STYLE:-hormozi}
-      BRAND_COLOR: ${BRAND_COLOR:-#7C3AED}
+      BRAND_COLOR: ${BRAND_COLOR:-#FF4D1A}
       VIDEO_ENCODER: ${VIDEO_ENCODER:-auto}
       RENDER_CRF: ${RENDER_CRF:-20}
       RENDER_PRESET: ${RENDER_PRESET:-medium}

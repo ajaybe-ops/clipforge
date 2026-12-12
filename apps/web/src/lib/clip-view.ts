@@ -54,7 +54,7 @@ export function stepState(stage: string, status: ProjectStatus | string, index: 
 
 export function macroIndex(stage: string): number {
   const rank = stageRank(stage);
-  if (rank < STAGE_ORDER.indexOf("transcribing")) return 0;
+  if (rank < STAGE_ORDER.indexOf("transcribed")) return 0;
   if (rank < STAGE_ORDER.indexOf("rendering")) return 1;
   if (rank < STAGE_ORDER.indexOf("thumbnailing")) return 2;
   if (rank < STAGE_ORDER.indexOf("done")) return 3;

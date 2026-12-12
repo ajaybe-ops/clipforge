@@ -87,7 +87,7 @@ class Settings(BaseSettings):
     render_preset: str = "medium"
     audio_bitrate: str = "192k"
     loudness_normalize: bool = True
-    brand_color: str = "#7C3AED"
+    brand_color: str = "#FF4D1A"
     default_caption_style: str = "hormozi"
     caption_font_dir: str = ""
     emoji_injection: bool = True
