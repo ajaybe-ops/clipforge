@@ -16,7 +16,7 @@ param(
     [int]$DbPort = 55432,
     [string]$Ffmpeg = "",
     [string]$VoskModel = "",
-    [string]$PublicBaseUrl = "http://localhost:3000"
+    [string]$PublicBaseUrl = "http://clipforge.localhost:4317"
 )
 
 $RepoRoot = (Resolve-Path $RepoRoot).Path
@@ -41,7 +41,7 @@ $env:DIARIZATION_BACKEND = "noop"
 $env:REFRAME_MODE = "center"
 $env:TASK_ALWAYS_EAGER = "true"
 $env:WORKER_API_TOKEN = "change-me-in-production"
-$env:CORS_ORIGINS = "$PublicBaseUrl,http://127.0.0.1:3000"
+$env:CORS_ORIGINS = "$PublicBaseUrl,http://127.0.0.1:4317,http://localhost:4317"
 $env:MAX_SOURCE_DURATION_SECONDS = "7200"
 
 if ($Ffmpeg -and (Test-Path $Ffmpeg)) {

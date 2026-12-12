@@ -31,7 +31,10 @@ const STAGE_ORDER = [
 /** -1 for unknown stages so the UI can still render something sensible. */
 export function stageRank(stage: string | null | undefined): number {
   if (!stage) return -1;
-  if (stage === "failed") return STAGE_ORDER.indexOf("rendering");
+  // Older failed rows overwrote the real stage with "failed". Without a
+  // better signal, fail the first step rather than pretending the pipeline
+  // reached rendering.
+  if (stage === "failed") return STAGE_ORDER.indexOf("created");
   return STAGE_ORDER.indexOf(stage);
 }
 

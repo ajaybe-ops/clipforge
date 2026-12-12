@@ -27,10 +27,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "npm --prefix apps/web run dev",
+    "dev": "npm --prefix apps/web run dev -- -p 4317",
     "dev:local": "scripts\\dev-local.cmd",
     "db:local": "scripts\\db-local.cmd",
-    "dev:web": "npm --prefix apps/web run dev",
+    "dev:web": "npm --prefix apps/web run dev -- -p 4317",
     "build": "npm --prefix apps/web run build",
     "lint": "npm --prefix apps/web run lint",
     "test": "npm --prefix packages/shared run test && npm --prefix apps/web run test",

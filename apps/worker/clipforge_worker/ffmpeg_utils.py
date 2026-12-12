@@ -86,8 +86,15 @@ def run_with_progress(
 def probe(path: str | Path) -> MediaInfo:
     require_ffmpeg()
     if shutil.which(settings.ffprobe_bin):
-        return _probe_ffprobe(path)
-    log.debug("ffprobe not found; probing %s with PyAV", path)
+        try:
+            return _probe_ffprobe(path)
+        except (OSError, FFmpegError) as exc:
+            # Windows can expose an ffprobe execution alias that Application
+            # Control blocks (WinError 4551). PyAV reads the same file without a
+            # child process, so a broken ffprobe must not fail ingestion.
+            log.warning("ffprobe failed (%s); probing %s with PyAV", exc, path)
+    else:
+        log.debug("ffprobe not found; probing %s with PyAV", path)
     return _probe_pyav(path)
 
 

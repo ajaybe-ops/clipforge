@@ -18,7 +18,9 @@ const instrumentSerif = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL ?? "http://clipforge.localhost:4317",
+  ),
   title: {
     default: "ClipForge — your long video. Ten short ones.",
     template: "%s · ClipForge",

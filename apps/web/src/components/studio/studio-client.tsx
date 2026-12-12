@@ -504,9 +504,17 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
                         ? capabilities.mode === "local"
                           ? "local worker online"
                           : "worker online"
-                        : "worker offline"
+                        : capabilitiesLoaded
+                          ? "worker offline"
+                          : "checking worker"
                     }
-                    detail={capabilities ? undefined : "Rendering needs the FastAPI worker: pnpm dev:local or docker compose up -d worker"}
+                    detail={
+                      capabilities
+                        ? undefined
+                        : capabilitiesLoaded
+                          ? "Rendering needs the FastAPI worker: pnpm dev:local or docker compose up -d worker"
+                          : "Contacting the local worker."
+                    }
                     icon={Cpu}
                   />
                   <CapabilityChip
@@ -559,7 +567,9 @@ export function StudioClient({ recent, dbError }: StudioClientProps) {
                 <p className="mt-3 border-t border-white/[0.06] pt-3 text-[11px] leading-5 text-muted-foreground">
                   {capabilities
                     ? `${capabilities.mode === "local" ? "Local mode" : "Docker mode"} · storage: ${capabilities.storage?.backend ?? "s3"} · encoder: ${capabilities.encoder ?? "auto"} · reframe: ${capabilities.reframe ?? "center"}. Missing optional services degrade gracefully.`
-                    : "Rendering is paused until the worker is online. Imports, projects and history keep working."}
+                    : capabilitiesLoaded
+                      ? "Rendering is paused until the worker is online. Imports, projects and history keep working."
+                      : "Checking what this machine can do…"}
                 </p>
               </CardContent>
             </Card>

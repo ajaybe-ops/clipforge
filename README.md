@@ -152,11 +152,17 @@ offline.
 
 | Service | URL |
 | --- | --- |
-| Studio | http://localhost:3000 |
+| Studio | http://clipforge.localhost:4317 |
 | Worker API docs | http://localhost:8001/docs |
 | MinIO console | http://localhost:9001 (`clipforge` / `clipforge-secret`) |
 | Ollama | http://localhost:11434 |
 | Postgres | `localhost:5432` (`clipforge` / `clipforge`) |
+
+`clipforge.localhost` is a loopback name: Chrome, Edge and Firefox resolve
+`*.localhost` to `127.0.0.1` with no hosts-file edit. Tools that use the OS
+resolver (some CLIs, PowerShell's `Invoke-RestMethod`) cannot; point them at
+`http://127.0.0.1:4317` instead. Port `4317` is deliberate, so ClipForge never
+collides with the countless apps that grab `3000`.
 
 Wait for the model pull:
 
@@ -243,7 +249,7 @@ What the command starts:
 - **filesystem storage** in `.dev/storage` (the web app streams it through `/api/storage/...` with HTTP Range support);
 - **Vosk** offline transcription with word timestamps (or faster-whisper automatically if it imports);
 - **heuristic** five-axis scoring, Pillow thumbnails and `libx264` rendering;
-- Next.js on http://localhost:3000, with `apps/web/.env.local` generated for you.
+- Next.js on http://clipforge.localhost:4317, with `apps/web/.env.local` generated for you.
 
 | Command | What it does |
 | --- | --- |
@@ -461,7 +467,7 @@ Copy `.env.example` to `.env`. Every setting has a free default.
 | `WORKER_URL` | `http://localhost:8001` | Web → worker |
 | `WORKER_API_TOKEN` | `change-me-in-production` | **Change this** |
 | `DEFAULT_USER_ID` | `00000000-0000-0000-0000-000000000001` | Guest mode |
-| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` | Metadata/links |
+| `NEXT_PUBLIC_APP_URL` | `http://clipforge.localhost:4317` | Metadata/links |
 | `NEXT_PUBLIC_GITHUB_URL` | upstream repo | Point GitHub buttons at your fork |
 
 ### Storage
@@ -524,7 +530,7 @@ public. The worker is not meant to be exposed directly to browsers.
 Create an upload:
 
 ```bash
-curl -s http://localhost:3000/api/projects \
+curl -s http://clipforge.localhost:4317/api/projects \
   -H 'Content-Type: application/json' \
   -d '{"sourceType":"upload","filename":"talk.mp4","contentType":"video/mp4","size":104857600}'
 ```
@@ -535,7 +541,7 @@ to `upload.url` with the returned headers, then `POST /api/projects/:id/start`.
 YouTube import:
 
 ```bash
-curl -s http://localhost:3000/api/projects \
+curl -s http://clipforge.localhost:4317/api/projects \
   -H 'Content-Type: application/json' \
   -d '{"sourceType":"youtube","sourceUrl":"https://youtu.be/dQw4w9WgXcQ","title":"Demo"}'
 ```
@@ -662,10 +668,11 @@ pnpm --filter @clipforge/web lint
 pnpm typecheck
 ```
 
-The Python suite (37 tests) covers caption timing, candidate scoring/merging,
-heuristic calibration, LLM JSON repair, thumbnail composition and FFmpeg
-argument building. Frontend tests (25) cover score weighting and formatting
-helpers, YouTube URL parsing, plus stage/status mapping and clip presentation.
+The Python suite (42 tests) covers caption timing, candidate scoring/merging,
+heuristic calibration, LLM JSON repair, YouTube format selection, the
+ffprobe→PyAV fallback, thumbnail composition and FFmpeg argument building.
+Frontend tests (26) cover score weighting and formatting helpers, YouTube URL
+parsing, plus stage/status mapping and clip presentation.
 
 End-to-end media tests need FFmpeg and a synthetic source; see
 `examples/README.md`. There is no browser E2E suite yet.
@@ -687,6 +694,19 @@ matches `WORKER_API_TOKEN`.
 `S3_PUBLIC_ENDPOINT` must be reachable from the browser, not from the container.
 Phone testing? Use your LAN IP, not `localhost`. MinIO CORS lives in
 `infra/minio/cors.json`.
+
+**YouTube import fails with `HTTP 403` or "sign in to confirm you're not a bot".**
+ClipForge asks yt-dlp for HLS (`m3u8`) streams first, because YouTube's direct
+HTTPS URLs often need a PO token. If a video is still refused, update yt-dlp
+(`pip install -U yt-dlp`) and give it a signed-in session: export a Netscape
+cookie file and set `YTDLP_COOKIES_FILE=/path/to/cookies.txt`, or set
+`YTDLP_COOKIES_FROM_BROWSER=chrome` (also `edge`, `firefox`, `brave`) and
+restart the worker. Only download content you have the rights to use.
+
+**`ffprobe` is blocked by Windows Application Control (`WinError 4551`).**
+ClipForge automatically falls back to PyAV, which reads the file without
+spawning `ffprobe.exe`. Ingestion continues; the warning in the worker log is
+expected on locked-down machines.
 
 **"No clip candidates passed the quality threshold."**
 The video may be too short, too quiet or monotone. Lower

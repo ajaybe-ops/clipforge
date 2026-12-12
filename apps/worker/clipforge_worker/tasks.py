@@ -120,7 +120,10 @@ def _fail(db: Session, project: Project, job: Job | None, exc: Exception) -> Non
     message = str(exc)[:1800]
     log.exception("pipeline failure: %s", message)
     project.status = "failed"
-    project.stage = "failed"
+    # Keep the stage where the pipeline actually died (ingesting, transcribing,
+    # rendering...) so the bay can fail the right step instead of guessing.
+    if not project.stage or project.stage == "queued":
+        project.stage = "ingesting"
     project.error = message
     if job:
         job.status = "failed"
@@ -165,7 +168,7 @@ def _finalize_project(db: Session, project: Project) -> tuple[bool, dict | None]
         return False, None
     if ready_count == 0:
         project.status = "failed"
-        project.stage = "failed"
+        project.stage = "rendering"
         project.error = "Every clip failed to render."
         _event(db, project.id, "project.failed", "All clips failed to render.")
         return False, None

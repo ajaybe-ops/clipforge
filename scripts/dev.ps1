@@ -20,6 +20,7 @@ param(
     [switch]$NoSeed,
     [int]$Port = 55432,
     [int]$ApiPort = 8001,
+    [int]$WebPort = 4317,
     [switch]$DownloadModel,
     [string]$Python = "",
     [string]$Ffmpeg = ""
@@ -32,6 +33,7 @@ $EnvFile = Join-Path $RepoRoot "apps\web\.env.local"
 $DevDir = Join-Path $RepoRoot ".dev"
 $LogDir = Join-Path $DevDir "log"
 $DatabaseUrl = "postgresql://clipforge@127.0.0.1:$Port/clipforge"
+$AppUrl = "http://clipforge.localhost:$WebPort"
 
 New-Item -ItemType Directory -Force -Path $DevDir, $LogDir | Out-Null
 
@@ -53,7 +55,7 @@ catch {
 }
 
 # The worker inherits these variables through Start-Process.
-. (Join-Path $PSScriptRoot "worker-env.ps1") -RepoRoot $RepoRoot -DbPort $Port -Ffmpeg $Ffmpeg -VoskModel $VoskModel
+. (Join-Path $PSScriptRoot "worker-env.ps1") -RepoRoot $RepoRoot -DbPort $Port -Ffmpeg $Ffmpeg -VoskModel $VoskModel -PublicBaseUrl $AppUrl
 
 Write-Host "-> Checking worker dependencies"
 & $Python -c "import uvicorn, fastapi, sqlalchemy, pg8000, av, vosk" *> $null
@@ -72,7 +74,7 @@ Write-Host "-> Writing apps/web/.env.local (local, Docker-free defaults)"
     "WORKER_API_TOKEN=change-me-in-production",
     "STORAGE_BACKEND=local",
     "LOCAL_STORAGE_DIR=$(Join-Path $DevDir 'storage')",
-    "NEXT_PUBLIC_APP_URL=http://localhost:3000",
+    "NEXT_PUBLIC_APP_URL=$AppUrl",
     "NEXT_PUBLIC_GITHUB_URL=https://github.com/ajaybe-ops/clipforge"
 ) | Set-Content -Path $EnvFile -Encoding ascii
 
@@ -121,8 +123,8 @@ else {
 }
 
 Write-Host ""
-Write-Host "ClipForge -> http://localhost:3000" -ForegroundColor Green
-Write-Host "  Studio: http://localhost:3000/studio"
+Write-Host "ClipForge -> $AppUrl" -ForegroundColor Green
+Write-Host "  Studio: $AppUrl/studio"
 Write-Host "  Health: http://127.0.0.1:$ApiPort/health"
 Write-Host "  Uploads, transcription, rendering and thumbnails run locally." -ForegroundColor DarkGray
 Write-Host "  Press Ctrl+C to stop the web app (and this worker)." -ForegroundColor DarkGray
@@ -148,7 +150,7 @@ Push-Location $RepoRoot
 try {
     # Use npm to run the package script: pnpm is often only reachable through
     # corepack, which cannot always install its shims (locked-down Program Files).
-    npm --prefix (Join-Path $RepoRoot "apps\web") run dev
+    npm --prefix (Join-Path $RepoRoot "apps\web") run dev -- -p $WebPort
 }
 finally {
     Pop-Location

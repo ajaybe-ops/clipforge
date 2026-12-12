@@ -121,6 +121,8 @@ services:
       S3_BUCKET: ${S3_BUCKET:-clipforge}
       S3_REGION: ${S3_REGION:-us-east-1}
       DATA_DIR: /data
+      PUBLIC_BASE_URL: ${NEXT_PUBLIC_APP_URL:-http://clipforge.localhost:4317}
+      CORS_ORIGINS: ${NEXT_PUBLIC_APP_URL:-http://clipforge.localhost:4317}
       WORKER_API_TOKEN: ${WORKER_API_TOKEN:-change-me-in-production}
       WHISPER_MODEL: ${WHISPER_MODEL:-large-v3}
       WHISPER_DEVICE: ${WHISPER_DEVICE:-auto}
@@ -141,6 +143,7 @@ services:
       HF_TOKEN: ${HF_TOKEN:-}
       DIARIZATION_BACKEND: ${DIARIZATION_BACKEND:-noop}
       YTDLP_COOKIES_FILE: ${YTDLP_COOKIES_FILE:-}
+      YTDLP_COOKIES_FROM_BROWSER: ${YTDLP_COOKIES_FROM_BROWSER:-}
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
     volumes:
       - worker_data:/data
@@ -183,10 +186,10 @@ services:
       WORKER_URL: http://worker:8001
       WORKER_API_TOKEN: ${WORKER_API_TOKEN:-change-me-in-production}
       DEFAULT_USER_ID: ${DEFAULT_USER_ID:-00000000-0000-0000-0000-000000000001}
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://clipforge.localhost:4317}
       NEXT_PUBLIC_MAX_UPLOAD_MB: ${NEXT_PUBLIC_MAX_UPLOAD_MB:-2048}
     ports:
-      - "3000:3000"
+      - "4317:3000"
 
   # Optional: full ComfyUI + FLUX thumbnail generation.
   # docker compose --profile thumbnails up -d

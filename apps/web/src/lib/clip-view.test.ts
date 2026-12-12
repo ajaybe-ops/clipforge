@@ -59,6 +59,13 @@ describe("stage mapping", () => {
     expect(stageRank(null)).toBe(-1);
   });
 
+  it("does not pretend a legacy failed row reached rendering", () => {
+    expect(stageRank("failed")).toBe(0);
+    expect(macroIndex("failed")).toBe(0);
+    expect(stepState("failed", "failed", 0)).toBe("failed");
+    expect(stepState("failed", "failed", 2)).toBe("pending");
+  });
+
   it("maps fine-grained stages onto macro steps", () => {
     expect(macroIndex("created")).toBe(0);
     expect(macroIndex("queued")).toBe(0);

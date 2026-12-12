@@ -27,14 +27,14 @@ class Settings(BaseSettings):
     max_source_duration_seconds: int = 7200
     worker_api_token: str = "change-me-in-production"
     worker_concurrency: int = 2
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://clipforge.localhost:4317"
     api_rate_limit_per_minute: int = 120
 
     # storage
     # "s3" (MinIO/AWS) or "local" (a plain directory, used by the Docker-free dev path).
     storage_backend: str = "s3"
     local_storage_dir: Path = Path("./.dev/storage")
-    public_base_url: str = "http://localhost:3000"
+    public_base_url: str = "http://clipforge.localhost:4317"
     s3_endpoint: str = "http://localhost:9000"
     s3_public_endpoint: str = "http://localhost:9000"
     s3_access_key: str = "clipforge"
@@ -113,6 +113,7 @@ class Settings(BaseSettings):
 
     # youtube
     ytdlp_cookies_file: str = ""
+    ytdlp_cookies_from_browser: str = ""
     ytdlp_max_height: int = 1080
 
     # webhooks

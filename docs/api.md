@@ -1,6 +1,6 @@
 # API cookbook
 
-Base URL: `http://localhost:3000`. All examples assume the guest user and a
+Base URL: `http://clipforge.localhost:4317`. All examples assume the guest user and a
 running stack.
 
 ## Errors
@@ -19,7 +19,7 @@ Status codes: `400` validation, `404` missing, `409` conflict/not uploaded,
 ### List recent projects
 
 ```bash
-curl -s http://localhost:3000/api/projects | jq
+curl -s http://clipforge.localhost:4317/api/projects | jq
 ```
 
 Reads `project_summaries` (ready/total counts and top score).
@@ -27,7 +27,7 @@ Reads `project_summaries` (ready/total counts and top score).
 ### Create an upload project
 
 ```bash
-curl -s http://localhost:3000/api/projects \
+curl -s http://clipforge.localhost:4317/api/projects \
   -H 'Content-Type: application/json' \
   -d '{
     "sourceType": "upload",
@@ -57,13 +57,13 @@ Upload the bytes, then start:
 
 ```bash
 curl -X PUT "$UPLOAD_URL" -H 'Content-Type: video/mp4' --data-binary @podcast.mp4
-curl -s -X POST http://localhost:3000/api/projects/$PROJECT_ID/start | jq
+curl -s -X POST http://clipforge.localhost:4317/api/projects/$PROJECT_ID/start | jq
 ```
 
 ### Create a YouTube project
 
 ```bash
-curl -s http://localhost:3000/api/projects \
+curl -s http://clipforge.localhost:4317/api/projects \
   -H 'Content-Type: application/json' \
   -d '{
     "sourceType": "youtube",
@@ -72,12 +72,16 @@ curl -s http://localhost:3000/api/projects \
   }' | jq
 ```
 
+The worker asks yt-dlp for HLS streams first; if YouTube still answers `403`,
+set `YTDLP_COOKIES_FILE` or `YTDLP_COOKIES_FROM_BROWSER` and restart the
+worker (see the README troubleshooting section).
+
 No upload target is returned; `yt-dlp` runs on the worker.
 
 ### Snapshot
 
 ```bash
-curl -s http://localhost:3000/api/projects/$PROJECT_ID | jq
+curl -s http://clipforge.localhost:4317/api/projects/$PROJECT_ID | jq
 ```
 
 ```json
@@ -92,7 +96,7 @@ curl -s http://localhost:3000/api/projects/$PROJECT_ID | jq
 ### Live updates (SSE)
 
 ```bash
-curl -N http://localhost:3000/api/projects/$PROJECT_ID/events
+curl -N http://clipforge.localhost:4317/api/projects/$PROJECT_ID/events
 ```
 
 ```text
@@ -107,7 +111,7 @@ Redis. Reconnect automatically after network loss.
 ### Delete
 
 ```bash
-curl -X DELETE http://localhost:3000/api/projects/$PROJECT_ID
+curl -X DELETE http://clipforge.localhost:4317/api/projects/$PROJECT_ID
 ```
 
 Cascades clips, thumbnails and events in Postgres. Object-storage cleanup is a
@@ -118,7 +122,7 @@ bucket lifecycle concern.
 ### Change style, preset or cover
 
 ```bash
-curl -s -X PATCH http://localhost:3000/api/clips/$CLIP_ID \
+curl -s -X PATCH http://clipforge.localhost:4317/api/clips/$CLIP_ID \
   -H 'Content-Type: application/json' \
   -d '{"captionStyle":"mrbeast","exportPreset":"shorts"}' | jq
 ```
@@ -130,7 +134,7 @@ queue call failed.
 Set only the cover (no re-render):
 
 ```bash
-curl -s -X PATCH http://localhost:3000/api/clips/$CLIP_ID \
+curl -s -X PATCH http://clipforge.localhost:4317/api/clips/$CLIP_ID \
   -H 'Content-Type: application/json' \
   -d '{"selectedThumbnail":1}' | jq
 ```
@@ -138,11 +142,11 @@ curl -s -X PATCH http://localhost:3000/api/clips/$CLIP_ID \
 ### A/B counters
 
 ```bash
-curl -s -X POST http://localhost:3000/api/clips/$CLIP_ID/thumbnail-ab \
+curl -s -X POST http://clipforge.localhost:4317/api/clips/$CLIP_ID/thumbnail-ab \
   -H 'Content-Type: application/json' \
   -d '{"variant":2,"event":"impression"}' | jq
 
-curl -s -X POST http://localhost:3000/api/clips/$CLIP_ID/thumbnail-ab \
+curl -s -X POST http://clipforge.localhost:4317/api/clips/$CLIP_ID/thumbnail-ab \
   -H 'Content-Type: application/json' \
   -d '{"variant":2,"event":"click"}' | jq
 ```
@@ -153,10 +157,10 @@ A click also sets `selected_thumbnail` and increments impressions.
 
 ```bash
 # Follows a 307 to a signed URL with Content-Disposition
-curl -L -o clip.mp4 http://localhost:3000/api/clips/$CLIP_ID/download
+curl -L -o clip.mp4 http://clipforge.localhost:4317/api/clips/$CLIP_ID/download
 
 curl -L -o cover.jpg \
-  "http://localhost:3000/api/clips/$CLIP_ID/download?kind=thumb&variant=1"
+  "http://clipforge.localhost:4317/api/clips/$CLIP_ID/download?kind=thumb&variant=1"
 ```
 
 ## Worker control plane
